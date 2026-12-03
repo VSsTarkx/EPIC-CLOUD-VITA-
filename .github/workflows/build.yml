@@ -1,0 +1,32 @@
+name: Build EpicVitaCloud VPK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk:latest
+    steps:
+      - name: Baixar codigo do repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar vitaGL e ImGui
+        run: |
+          vdpm vitaGL
+          vdpm imgui-vita
+
+      - name: Compilar projeto
+        run: |
+          mkdir -p build && cd build
+          cmake ..
+          make -j$(nproc)
+
+      - name: Disponibilizar VPK para Download
+        uses: actions/upload-artifact@v4
+        with:
+          name: EpicVitaCloud-v1.0
+          path: build/*.vpk
