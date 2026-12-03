@@ -25,6 +25,7 @@ target_link_libraries(${PROJECT_NAME}
   SceGxm_stub
   SceDisplay_stub
   SceCtrl_stub
+  SceAudio_stub
   SceTouch_stub
   SceNet_stub
   SceNetCtl_stub
