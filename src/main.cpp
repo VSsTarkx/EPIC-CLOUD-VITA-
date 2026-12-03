@@ -165,10 +165,10 @@ std::string vita_https_request(const std::string& url, const std::string& method
     int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
     if (req >= 0) {
         if (!auth_header.empty()) {
-            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_ADDHEADER_OVERWRITE);
+            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
         }
         if (method == "POST") {
-            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_ADDHEADER_OVERWRITE);
+            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
         }
 
         int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
