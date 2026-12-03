@@ -4,6 +4,7 @@
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <psp2/power.h>
+#include <psp2/audioout.h>
 #include <psp2/apputil.h>
 #include <psp2/ime_dialog.h>
 #include <psp2/net/net.h>
@@ -33,18 +34,22 @@ enum RenderMode {
     MODE_HIGH_FIDELITY_RGBA8888 = 2
 };
 
-// Configurações Globais
 char server_ip[64] = "192.168.1.100";
 int server_port = 5000;
-int bitrate_mbps = 10; // 2 a 15 Mbps
+int bitrate_mbps = 10;
 int selected_render_mode = MODE_LOW_LATENCY_NV12;
 bool rear_touch_l2r2 = true;
 
-// Conta Epic Games
 char epic_auth_code[128] = "";
 char epic_username[64] = "Desconectado";
 bool epic_logged_in = false;
-char status_msg[128] = "Use L1/R1 para abas, D-Pad para mover e X para selecionar.";
+char status_msg[128] = "Use L1/R1 (ou toque) nas abas. Gere um QR Code em CONTA EPIC.";
+
+// Dados do QR Code recebido da Epic Games
+bool qr_ready = false;
+int qr_size = 0;
+char qr_user_code[32] = "";
+char qr_matrix_bits[4096] = "";
 
 struct EpicGameItem {
     std::string title;
@@ -56,6 +61,7 @@ std::atomic<bool> is_streaming(false);
 std::atomic<bool> app_running(true);
 
 int udp_sock = -1;
+int audio_port = -1;
 SceNetSockaddrIn server_addr;
 
 GLuint stream_texture;
@@ -64,9 +70,8 @@ uint8_t* display_rgba_buffer = nullptr;
 std::atomic<bool> new_frame_ready(false);
 SceUID frame_mutex;
 
-// Teclado Nativo PS Vita (SceIme)
 bool ime_active = false;
-int ime_target_field = 0; // 1 = auth_code, 2 = server_ip
+int ime_target_field = 0;
 uint16_t ime_title[64];
 uint16_t ime_initial[128];
 uint16_t ime_output[128];
@@ -87,7 +92,6 @@ enum ExtraButtons {
     VITA_BTN_R3 = (1 << 27)
 };
 
-// Fonte 8x8 embutida para renderização direta via vitaGL (nunca falha!)
 static const uint8_t font8x8[96][8] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},{0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00},
     {0x36,0x36,0x00,0x00,0x00,0x00,0x00,0x00},{0x36,0x36,0x7F,0x36,0x7F,0x36,0x36,0x00},
@@ -177,6 +181,32 @@ void draw_text(float x, float y, float scale, float r, float g, float b, const c
     glEnd();
 }
 
+// Renderiza o QR Code nítido na tela do PS Vita
+void draw_qr_code(float x, float y, float box_size) {
+    if (!qr_ready || qr_size <= 0) return;
+    // Fundo branco com margem para leitura fácil pela câmera do celular
+    draw_rect(x - 10, y - 10, box_size + 20, box_size + 20, 1.0f, 1.0f, 1.0f);
+
+    float cell = box_size / (float)qr_size;
+    glDisable(GL_TEXTURE_2D);
+    glColor4f(0.0f, 0.0f, 0.0f, 1.0f);
+    glBegin(GL_QUADS);
+    for (int r = 0; r < qr_size; r++) {
+        for (int c = 0; c < qr_size; c++) {
+            int idx = r * qr_size + c;
+            if (qr_matrix_bits[idx] == '1') {
+                float px = x + c * cell;
+                float py = y + r * cell;
+                glVertex2f(px, py);
+                glVertex2f(px + cell, py);
+                glVertex2f(px + cell, py + cell);
+                glVertex2f(px, py + cell);
+            }
+        }
+    }
+    glEnd();
+}
+
 void open_vita_keyboard(int field, const char* title, const char* initial_text) {
     ime_target_field = field;
     memset(ime_title, 0, sizeof(ime_title));
@@ -214,31 +244,26 @@ void update_vita_keyboard() {
             for (int i = 0; i < 127 && ime_output[i] != 0; i++) {
                 utf8_buf[i] = (char)(ime_output[i] & 0xFF);
             }
-            if (ime_target_field == 1) snprintf(epic_auth_code, sizeof(epic_auth_code), "%s", utf8_buf);
-            if (ime_target_field == 2) snprintf(server_ip, sizeof(server_ip), "%s", utf8_buf);
-        }
-        sceImeDialogTerm();
-        ime_active = false;
-    }
+if (ime_target_field == 1) snprintf(epic_auth_code, sizeof(epic_auth_code), "%s", utf8_buf);
+if (ime_target_field == 2) snprintf(server_ip, sizeof(server_ip), "%s", utf8_buf);
 }
-
+sceImeDialogTerm();
+ime_active = false;
+}
+}
 void convert_nv12_bt709_to_rgba(const uint8_t* nv12, uint8_t* rgba, int w, int h) {
-    const uint8_t* y_plane = nv12;
-    const uint8_t* uv_plane = nv12 + (w * h);
-
-    for (int j = 0; j < h; j++) {
-        const uint8_t* y_row = y_plane + j * w;
-        const uint8_t* uv_row = uv_plane + (j >> 1) * w;
-        uint32_t* dst_row = (uint32_t*)(rgba + j * w * 4);
-
-        for (int i = 0; i < w; i += 2) {
-            int u = uv_row[i] - 128;
-            int v = uv_row[i + 1] - 128;
-
-            int r_diff = (459 * v) >> 8;
-            int g_diff = (-55 * u - 136 * v) >> 8;
-            int b_diff = (541 * u) >> 8;
-
+const uint8_t* y_plane = nv12;
+const uint8_t* uv_plane = nv12 + (w * h);
+for (int j = 0; j < h; j++) {
+const uint8_t* y_row = y_plane + j * w;
+const uint8_t* uv_row = uv_plane + (j >> 1) * w;
+uint32_t* dst_row = (uint32_t*)(rgba + j * w * 4);
+for (int i = 0; i < w; i += 2) {
+int u = uv_row[i] - 128;
+int v = uv_row[i + 1] - 128;
+int r_diff = (459 * v) >> 8;
+int g_diff = (-55 * u - 136 * v) >> 8;
+int b_diff = (541 * u) >> 8;
 for (int k = 0; k < 2; k++) {
 int y_val = (298 * (y_row[i + k] - 16)) >> 8;
 int r = y_val + r_diff;
@@ -324,12 +349,32 @@ unsigned int from_len = sizeof(from_addr);
 while (app_running) {
 int len = sceNetRecvfrom(udp_sock, recv_buf, MAX_UDP_PACKET, 0, (SceNetSockaddr*)&from_addr, &from_len);
 if (len > 0) {
+// Pacote de Áudio Estéreo PCM 48kHz
+if (is_streaming && len == 4 + 4096 && memcmp(recv_buf, "AUD:", 4) == 0) {
+if (audio_port >= 0) {
+sceAudioOutOutput(audio_port, recv_buf + 4);
+}
+continue;
+}
+// Pacote de QR Code gerado pela API da Epic Games
+if (len > 7 && memcmp(recv_buf, "QRDATA:", 7) == 0) {
+recv_buf[len] = '\0';
+char* payload = (char*)(recv_buf + 7);
+int parsed_size = 0;
+if (sscanf(payload, "%31[^|]|%d|%4095s", qr_user_code, &parsed_size, qr_matrix_bits) == 3) {
+qr_size = parsed_size;
+qr_ready = true;
+snprintf(status_msg, sizeof(status_msg), "Escaneie o QR Code com o celular! Codigo: %s", qr_user_code);
+}
+continue;
+}
 if (len > 5 && memcmp(recv_buf, "AUTH:", 5) == 0) {
 recv_buf[len] = '\0';
 char* resp = (char*)(recv_buf + 5);
 if (strncmp(resp, "OK|", 3) == 0) {
 snprintf(epic_username, sizeof(epic_username), "%s", resp + 3);
 epic_logged_in = true;
+qr_ready = false;
 snprintf(status_msg, sizeof(status_msg), "Conectado como %s! Carregando catalogo...", epic_username);
 save_session();
 send_command("CMD:CATALOG");
@@ -358,7 +403,7 @@ sceKernelUnlockMutex(frame_mutex, 1);
 }
 }
 } else {
-sceKernelDelayThread(500);
+sceKernelDelayThread(400);
 }
 }
 free(recv_buf);
@@ -420,12 +465,15 @@ scePowerSetGpuXbarClockFrequency(166);
 sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
 sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
+// Inicializa saída de áudio nativa do PS Vita (48kHz Estéreo, 1024 samples)
+audio_port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_BGM, 1024, 48000, SCE_AUDIO_OUT_MODE_STEREO);
+int vols[2] = {32767, 32767};
+sceAudioOutSetVolume(audio_port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vols);
 load_session();
 init_network();
 frame_mutex = sceKernelCreateMutex("FrameMutex", 0, 0, nullptr);
 vglInit(0x1000000);
 init_vitaGL_texture();
-// Configura projeção ortográfica 2D exata (960x544)
 glMatrixMode(GL_PROJECTION);
 glLoadIdentity();
 glOrtho(0, SCREEN_W, SCREEN_H, 0, -1, 1);
@@ -436,7 +484,7 @@ sceKernelStartThread(net_thid, 0, nullptr);
 if (epic_logged_in) {
 send_command("CMD:CATALOG");
 }
-int active_tab = 0; // 0 = Catalogo, 1 = Conta Epic, 2 = Qualidade & Rede
+int active_tab = 1; // Inicia na aba Conta Epic para facilitar o login QR Code
 int cursor_idx = 0;
 uint32_t old_buttons = 0;
 while (app_running) {
@@ -449,6 +497,17 @@ SceCtrlData pad;
 sceCtrlPeekBufferPositive(0, &pad, 1);
 uint32_t pressed = pad.buttons & ~old_buttons;
 old_buttons = pad.buttons;
+// Suporte a Toque Frontal nas Abas Superiores
+SceTouchData f_touch;
+if (!ime_active && sceTouchPeek(SCE_TOUCH_PORT_FRONT, &f_touch, 1) > 0 && f_touch.reportNum > 0) {
+int tx = f_touch.report[0].x / 2;
+int ty = f_touch.report[0].y / 2;
+if (ty >= 10 && ty <= 55) {
+if (tx >= 350 && tx <= 530) { active_tab = 0; cursor_idx = 0; }
+else if (tx >= 545 && tx <= 735) { active_tab = 1; cursor_idx = 0; }
+else if (tx >= 750 && tx <= 940) { active_tab = 2; cursor_idx = 0; }
+}
+}
 if (!ime_active) {
 if (pressed & SCE_CTRL_LTRIGGER) {
 active_tab = (active_tab + 2) % 3;
@@ -461,18 +520,17 @@ cursor_idx = 0;
 if (pressed & SCE_CTRL_DOWN) cursor_idx++;
 if (pressed & SCE_CTRL_UP && cursor_idx > 0) cursor_idx--;
 }
-// Cabeçalho estilo GreenVita
+// Cabeçalho
 draw_rect(0, 0, SCREEN_W, 64, 0.09f, 0.12f, 0.18f);
 draw_text(20, 14, 2.2f, 0.2f, 0.8f, 1.0f, "EPIC CLOUD VITA");
 draw_text(20, 42, 1.4f, epic_logged_in ? 0.2f : 1.0f, epic_logged_in ? 1.0f : 0.7f, 0.3f, epic_username);
-// Abas [L1 / R1]
 draw_rect(350, 12, 180, 40, active_tab == 0 ? 0.15f : 0.10f, active_tab == 0 ? 0.55f : 0.14f, active_tab == 0 ? 0.95f : 0.22f);
 draw_text(368, 25, 1.6f, 1, 1, 1, "CATALOGO");
 draw_rect(545, 12, 190, 40, active_tab == 1 ? 0.15f : 0.10f, active_tab == 1 ? 0.55f : 0.14f, active_tab == 1 ? 0.95f : 0.22f);
 draw_text(560, 25, 1.6f, 1, 1, 1, "CONTA EPIC");
 draw_rect(750, 12, 190, 40, active_tab == 2 ? 0.15f : 0.10f, active_tab == 2 ? 0.55f : 0.14f, active_tab == 2 ? 0.95f : 0.22f);
 draw_text(765, 25, 1.6f, 1, 1, 1, "QUALIDADE");
-// ABA 0: CATÁLOGO DE JOGOS EPIC
+// ABA 0: CATÁLOGO DE JOGOS
 if (active_tab == 0) {
 char header_info[96];
 snprintf(header_info, sizeof(header_info), "BIBLIOTECA EPIC GAMES (720P @ %d MBPS) - [QUADRADO] ATUALIZAR", bitrate_mbps);
@@ -484,11 +542,10 @@ snprintf(status_msg, sizeof(status_msg), "Sincronizando catalogo com servidores 
 if (!epic_logged_in) {
 draw_rect(24, 120, 912, 140, 0.11f, 0.14f, 0.20f);
 draw_text(44, 145, 1.8f, 1.0f, 0.8f, 0.2f, "Nenhuma conta Epic Games conectada!");
-draw_text(44, 180, 1.5f, 0.9f, 0.9f, 0.9f, "Pressione R1 para ir ate a aba CONTA EPIC e fazer login.");
-draw_text(44, 210, 1.5f, 0.6f, 0.8f, 1.0f, "Seus jogos comprados/resgatados aparecerao aqui automaticamente.");
+draw_text(44, 180, 1.5f, 0.9f, 0.9f, 0.9f, "Va na aba CONTA EPIC e gere o QR Code para entrar pelo celular.");
 } else if (user_catalog.empty()) {
 draw_rect(24, 120, 912, 100, 0.11f, 0.14f, 0.20f);
-draw_text(44, 155, 1.6f, 0.9f, 0.9f, 0.9f, "Catalogo vazio ou aguardando servidor. Aperte QUADRADO para atualizar.");
+draw_text(44, 155, 1.6f, 0.9f, 0.9f, 0.9f, "Catalogo vazio ou aguardando servidor. Aperte QUADRADO.");
 } else {
 if (cursor_idx >= (int)user_catalog.size()) cursor_idx = (int)user_catalog.size() - 1;
 for (size_t i = 0; i < user_catalog.size() && i < 6; i++) {
@@ -507,37 +564,56 @@ is_streaming = true;
 }
 }
 }
-// ABA 1: CONTA EPIC GAMES
+// ABA 1: CONTA EPIC GAMES (QR CODE + AUTH CODE)
 else if (active_tab == 1) {
-if (cursor_idx > 2) cursor_idx = 2;
-draw_text(24, 82, 1.7f, 0.3f, 0.85f, 1.0f, "CONECTAR CONTA EPIC GAMES (OAUTH2)");
-draw_text(24, 115, 1.3f, 0.85f, 0.85f, 0.85f, "1. Acesse epicgames.com no navegador e copie o 'authorizationCode'.");
-draw_text(24, 138, 1.3f, 0.85f, 0.85f, 0.85f, "2. Selecione o campo abaixo e aperte X para digitar o codigo:");
-// Item 0: Campo Authorization Code
-draw_rect(24, 175, 912, 54, cursor_idx == 0 ? 0.18f : 0.11f, cursor_idx == 0 ? 0.45f : 0.14f, cursor_idx == 0 ? 0.85f : 0.20f);
-char code_disp[96];
-snprintf(code_disp, sizeof(code_disp), "Authorization Code: %s", strlen(epic_auth_code) > 0 ? epic_auth_code : "[Aperte X para inserir]");
-draw_text(40, 194, 1.5f, 1, 1, 1, code_disp);
-// Item 1: Botão Conectar
-draw_rect(24, 245, 440, 54, cursor_idx == 1 ? 0.15f : 0.11f, cursor_idx == 1 ? 0.65f : 0.35f, cursor_idx == 1 ? 0.35f : 0.20f);
-draw_text(45, 264, 1.6f, 1, 1, 1, "[X] CONECTAR CONTA EPIC");
-// Item 2: Botão Desconectar
-draw_rect(496, 245, 440, 54, cursor_idx == 2 ? 0.70f : 0.30f, 0.15f, 0.15f);
-draw_text(520, 264, 1.6f, 1, 1, 1, "[X] DESCONECTAR CONTA");
+if (cursor_idx > 3) cursor_idx = 3;
+draw_text(24, 80, 1.7f, 0.3f, 0.85f, 1.0f, "LOGIN EPIC GAMES (QR CODE OU CODIGO)");
+// Item 0: Gerar QR Code (Estilo GreenVita)
+draw_rect(24, 118, 560, 52, cursor_idx == 0 ? 0.16f : 0.11f, cursor_idx == 0 ? 0.55f : 0.30f, cursor_idx == 0 ? 0.95f : 0.50f);
+draw_text(42, 136, 1.6f, 1, 1, 1, "[X] GERAR QR CODE DE LOGIN (CELULAR)");
+// Item 1: Inserir Auth Code manual
+draw_rect(24, 184, 560, 52, cursor_idx == 1 ? 0.18f : 0.11f, cursor_idx == 1 ? 0.45f : 0.14f, cursor_idx == 1 ? 0.85f : 0.20f);
+char code_disp[64];
+snprintf(code_disp, sizeof(code_disp), "Auth Code: %s", strlen(epic_auth_code) > 0 ? epic_auth_code : "[X para digitar]");
+draw_text(42, 202, 1.5f, 1, 1, 1, code_disp);
+// Item 2: Conectar via Auth Code
+draw_rect(24, 250, 560, 52, cursor_idx == 2 ? 0.15f : 0.11f, cursor_idx == 2 ? 0.65f : 0.35f, cursor_idx == 2 ? 0.35f : 0.20f);
+draw_text(42, 268, 1.6f, 1, 1, 1, "[X] CONECTAR COM AUTH CODE");
+// Item 3: Desconectar
+draw_rect(24, 316, 560, 52, cursor_idx == 3 ? 0.70f : 0.30f, 0.15f, 0.15f);
+draw_text(42, 334, 1.6f, 1, 1, 1, "[X] DESCONECTAR CONTA EPIC");
+// Painel Direito: Exibe o QR Code quando gerado
+draw_rect(610, 118, 326, 355, 0.10f, 0.13f, 0.19f);
+if (qr_ready) {
+draw_qr_code(658, 138, 230);
+char ucode_lbl[64];
+snprintf(ucode_lbl, sizeof(ucode_lbl), "CODIGO: %s", qr_user_code);
+draw_text(665, 392, 1.7f, 0.2f, 1.0f, 0.5f, ucode_lbl);
+draw_text(632, 422, 1.2f, 0.9f, 0.9f, 0.9f, "Aponte a camera do celular");
+draw_text(632, 442, 1.2f, 0.9f, 0.9f, 0.9f, "e confirme o login na Epic.");
+} else {
+draw_text(645, 250, 1.4f, 0.7f, 0.8f, 0.9f, "QR Code aparecera aqui");
+draw_text(645, 275, 1.3f, 0.6f, 0.7f, 0.8f, "ao apertar [X] no botao");
+draw_text(645, 298, 1.3f, 0.6f, 0.7f, 0.8f, "'GERAR QR CODE'.");
+}
 if ((pressed & SCE_CTRL_CROSS) && !ime_active) {
 if (cursor_idx == 0) {
-open_vita_keyboard(1, "Cole o Authorization Code da Epic Games", epic_auth_code);
+send_command("CMD:QR_LOGIN");
+snprintf(status_msg, sizeof(status_msg), "Solicitando QR Code oficial aos servidores Epic...");
 } else if (cursor_idx == 1) {
+open_vita_keyboard(1, "Cole o Authorization Code da Epic", epic_auth_code);
+} else if (cursor_idx == 2) {
 if (strlen(epic_auth_code) > 4) {
 char auth_cmd[256];
 snprintf(auth_cmd, sizeof(auth_cmd), "CMD:AUTH|%s", epic_auth_code);
 send_command(auth_cmd);
-snprintf(status_msg, sizeof(status_msg), "Autenticando com servidores Epic Games...");
+snprintf(status_msg, sizeof(status_msg), "Autenticando com servidores Epic...");
 } else {
-snprintf(status_msg, sizeof(status_msg), "Digite o Authorization Code primeiro!");
+snprintf(status_msg, sizeof(status_msg), "Digite o Authorization Code ou use o QR Code!");
 }
-} else if (cursor_idx == 2) {
+} else if (cursor_idx == 3) {
 epic_logged_in = false;
+qr_ready = false;
 snprintf(epic_username, sizeof(epic_username), "Desconectado");
 user_catalog.clear();
 save_session();
@@ -545,16 +621,14 @@ send_command("CMD:LOGOUT");
 }
 }
 }
-// ABA 2: QUALIDADE 720P, 15MBPS E RENDERIZADORES (BGR565 / NV12 / RGBA8888)
+// ABA 2: QUALIDADE 720P, 15MBPS E RENDERIZADORES
 else if (active_tab == 2) {
 if (cursor_idx > 5) cursor_idx = 5;
 draw_text(24, 80, 1.6f, 0.3f, 0.85f, 1.0f, "CONFIGURACOES DE STREAMING (720P NATIVO / ATE 15 MBPS)");
-// Item 0: IP Servidor
 draw_rect(24, 112, 912, 44, cursor_idx == 0 ? 0.18f : 0.11f, cursor_idx == 0 ? 0.45f : 0.14f, cursor_idx == 0 ? 0.85f : 0.20f);
 char ip_disp[96];
 snprintf(ip_disp, sizeof(ip_disp), "IP do Servidor Cloud: %s  [Aperte X para editar]", server_ip);
 draw_text(40, 126, 1.5f, 1, 1, 1, ip_disp);
-// Item 1: Bitrate (Esquerda/Direita ajusta 2 a 15 Mbps)
 draw_rect(24, 164, 912, 44, cursor_idx == 1 ? 0.18f : 0.11f, cursor_idx == 1 ? 0.45f : 0.14f, cursor_idx == 1 ? 0.85f : 0.20f);
 char br_disp[96];
 snprintf(br_disp, sizeof(br_disp), "Bitrate Maximo (720p): < %d Mbps >  (Use Setas Esq/Dir)", bitrate_mbps);
@@ -563,22 +637,18 @@ if (cursor_idx == 1) {
 if ((pressed & SCE_CTRL_LEFT) && bitrate_mbps > 2) bitrate_mbps--;
 if ((pressed & SCE_CTRL_RIGHT) && bitrate_mbps < 15) bitrate_mbps++;
 }
-// Item 2: Stable (BGR565)
 draw_rect(24, 222, 912, 58, cursor_idx == 2 ? 0.18f : 0.11f, cursor_idx == 2 ? 0.45f : 0.14f, cursor_idx == 2 ? 0.85f : 0.20f);
 draw_text(40, 230, 1.5f, selected_render_mode == 0 ? 0.2f : 1.0f, 1.0f, selected_render_mode == 0 ? 0.4f : 1.0f,
 selected_render_mode == 0 ? "[ATIVO] Stable (BGR565)" : "[     ] Stable (BGR565)");
 draw_text(40, 254, 1.2f, 0.75f, 0.75f, 0.75f, "Proven 16-bit, lower color precision.");
-// Item 3: Quality with low latency (NV12)
 draw_rect(24, 288, 912, 58, cursor_idx == 3 ? 0.18f : 0.11f, cursor_idx == 3 ? 0.45f : 0.14f, cursor_idx == 3 ? 0.85f : 0.20f);
 draw_text(40, 296, 1.5f, selected_render_mode == 1 ? 0.2f : 1.0f, 1.0f, selected_render_mode == 1 ? 0.4f : 1.0f,
 selected_render_mode == 1 ? "[ATIVO] Quality with low latency (NV12) [Experimental Default]" : "[     ] Quality with low latency (NV12)");
 draw_text(40, 320, 1.2f, 0.75f, 0.75f, 0.75f, "Direct 4:2:0 YUV with B420 BT.709 limited SDL mode.");
-// Item 4: High fidelity (RGBA8888)
 draw_rect(24, 354, 912, 58, cursor_idx == 4 ? 0.18f : 0.11f, cursor_idx == 4 ? 0.45f : 0.14f, cursor_idx == 4 ? 0.85f : 0.20f);
 draw_text(40, 362, 1.5f, selected_render_mode == 2 ? 0.2f : 1.0f, 1.0f, selected_render_mode == 2 ? 0.4f : 1.0f,
 selected_render_mode == 2 ? "[ATIVO] High fidelity (RGBA8888)" : "[     ] High fidelity (RGBA8888)");
 draw_text(40, 386, 1.2f, 0.75f, 0.75f, 0.75f, "32-bit direct RGB, larger textures and potentially higher latency.");
-// Item 5: Salvar
 draw_rect(24, 422, 320, 44, cursor_idx == 5 ? 0.15f : 0.11f, cursor_idx == 5 ? 0.65f : 0.35f, cursor_idx == 5 ? 0.35f : 0.20f);
 draw_text(45, 436, 1.5f, 1, 1, 1, "[X] SALVAR CONFIGURACOES");
 if ((pressed & SCE_CTRL_CROSS) && !ime_active) {
@@ -592,7 +662,6 @@ snprintf(status_msg, sizeof(status_msg), "Configuracoes salvas (720p @ %d Mbps)!
 }
 }
 }
-// Rodapé de Status
 draw_rect(0, 496, SCREEN_W, 48, 0.08f, 0.10f, 0.15f);
 draw_text(20, 512, 1.4f, 0.7f, 0.85f, 1.0f, status_msg);
 } else {
@@ -611,7 +680,6 @@ glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, STREAM_W, STREAM_H, GL_RGBA, GL_UNSIGNED
 new_frame_ready = false;
 sceKernelUnlockMutex(frame_mutex, 1);
 }
-// Desenha o vídeo 720p em tela cheia diretamente via vitaGL
 glEnable(GL_TEXTURE_2D);
 glBindTexture(GL_TEXTURE_2D, stream_texture);
 glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
