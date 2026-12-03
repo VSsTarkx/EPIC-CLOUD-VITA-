@@ -14,10 +14,13 @@ jobs:
       - name: Baixar codigo do repositorio
         uses: actions/checkout@v4
 
-      - name: Instalar vitaGL e ImGui
+      - name: Instalar vitaGL e compilar ImGui-Vita
         run: |
           vdpm vitaGL
-          vdpm imgui-vita
+          git clone https://github.com /tmp/imgui-vita
+          cd /tmp/imgui-vita
+          make -j$(nproc)
+          make install
 
       - name: Compilar projeto
         run: |
