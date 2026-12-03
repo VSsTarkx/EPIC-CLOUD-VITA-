@@ -587,7 +587,6 @@ int main() {
 sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
 sceSysmoduleLoadModule(SCE_SYSMODULE_HTTP);
 sceSysmoduleLoadModule(SCE_SYSMODULE_SSL);
-sceSysmoduleLoadModule(SCE_SYSMODULE_VIDEODEC);
 sceSysmoduleLoadModule(SCE_SYSMODULE_IME);
 SceAppUtilInitParam app_init;
 SceAppUtilBootParam app_boot;
@@ -616,7 +615,7 @@ generate_native_qr_matrix("epicgames.com", "EPIC-DIRECT");
 SceCtrlData pad, old_pad;
 memset(&old_pad, 0, sizeof(old_pad));
 while (true) {
-scePowerTick(SCE_POWER_TICK_ALL);
+sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
 sceCtrlPeekBufferPositive(0, &pad, 1);
 unsigned int pressed = pad.buttons & ~old_pad.buttons;
 old_pad = pad;
