@@ -1,12 +1,13 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/kernel/modulemgr.h>
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <psp2/power.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/sysmodule.h>
-#include <psp2/videodec.h>
+#include <psp2/io/fcntl.h>
 #include <vitaGL.h>
 #include <imgui_vita.h>
 
@@ -15,7 +16,6 @@
 #include <cstdlib>
 #include <cstdio>
 #include <atomic>
-#include <vector>
 
 // Configurações Globais
 #define SCREEN_W 960
@@ -39,17 +39,15 @@ uint8_t* frame_rgb_buffer = nullptr;
 std::atomic<bool> new_frame_ready(false);
 SceUID frame_mutex;
 
-// Estrutura do Pacote de Controle enviado ao Servidor
 #pragma pack(push, 1)
 struct VitaInputPacket {
     uint32_t magic;      // 0x45504943 ("EPIC")
-    uint32_t buttons;    // Botões físicos + virtuais (L2/R2/L3/R3)
+    uint32_t buttons;    // Botões físicos + virtuais
     uint8_t lx, ly;      // Analógico Esquerdo
     uint8_t rx, ry;      // Analógico Direito
 };
 #pragma pack(pop)
 
-// Mapeamento de botões virtuais extra
 enum ExtraButtons {
     VITA_BTN_L2 = (1 << 24),
     VITA_BTN_R2 = (1 << 25),
@@ -68,12 +66,9 @@ void init_network() {
     sceNetCtlInit();
 
     udp_sock = sceNetSocket("EpicStreamUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
-    
-    // Socket não-bloqueante para leitura rápida
     int nonblock = 1;
     sceNetSetsockopt(udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
 
-    // Aumenta buffer de recepção UDP para evitar perda de frames
     int rcvbuf = 512 * 1024;
     sceNetSetsockopt(udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
 }
@@ -87,7 +82,6 @@ void send_command(const char* cmd) {
     sceNetSendto(udp_sock, cmd, strlen(cmd), 0, (SceNetSockaddr*)&server_addr, sizeof(server_addr));
 }
 
-// Thread dedicada para receber pacotes de vídeo da rede
 int network_video_thread(SceSize args, void* argp) {
     uint8_t* recv_buf = (uint8_t*)malloc(MAX_UDP_PACKET);
     SceNetSockaddrIn from_addr;
@@ -95,13 +89,12 @@ int network_video_thread(SceSize args, void* argp) {
 
     while (app_running) {
         if (!is_streaming) {
-            sceKernelDelayThread(10000); // 10ms idle
+            sceKernelDelayThread(10000);
             continue;
         }
 
         int len = sceNetRecvfrom(udp_sock, recv_buf, MAX_UDP_PACKET, 0, (SceNetSockaddr*)&from_addr, &from_len);
         if (len > 8) {
-            // Cabeçalho simples: [uint32_t offset][uint32_t chunk_size][dados RGB565]
             uint32_t offset = *(uint32_t*)(recv_buf);
             uint32_t chunk_size = *(uint32_t*)(recv_buf + 4);
 
@@ -114,7 +107,7 @@ int network_video_thread(SceSize args, void* argp) {
                 sceKernelUnlockMutex(frame_mutex, 1);
             }
         } else {
-            sceKernelDelayThread(500); // 0.5ms yield
+            sceKernelDelayThread(500);
         }
     }
 
@@ -134,13 +127,12 @@ void process_and_send_inputs() {
     pkt.rx = pad.rx;
     pkt.ry = pad.ry;
 
-    // Mapeia Touch Traseiro para L2 / R2 / L3 / R3
     SceTouchData touch;
     int port = rear_touch_l2r2 ? SCE_TOUCH_PORT_BACK : SCE_TOUCH_PORT_FRONT;
     if (sceTouchPeek(port, &touch, 1) > 0) {
         for (int i = 0; i < touch.reportNum; i++) {
-            int x = touch.report[i].x; // 0 a 1920
-            int y = touch.report[i].y; // 0 a 1088
+            int x = touch.report[i].x;
+            int y = touch.report[i].y;
             if (y < 544) {
                 if (x < 960) pkt.buttons |= VITA_BTN_L2;
                 else pkt.buttons |= VITA_BTN_R2;
@@ -153,7 +145,6 @@ void process_and_send_inputs() {
 
     sceNetSendto(udp_sock, &pkt, sizeof(pkt), 0, (SceNetSockaddr*)&server_addr, sizeof(server_addr));
 
-    // Atalho START + SELECT + L encerra o stream
     if ((pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_SELECT) && (pad.buttons & SCE_CTRL_LTRIGGER)) {
         send_command("CMD:STOP");
         is_streaming = false;
@@ -172,11 +163,13 @@ void init_vitaGL_texture() {
 }
 
 int main(int argc, char* argv[]) {
-    // Ativa clock máximo para decodificação e rede sem engasgos
     scePowerSetArmClockFrequency(444);
     scePowerSetBusClockFrequency(222);
     scePowerSetGpuClockFrequency(222);
     scePowerSetGpuXbarClockFrequency(166);
+
+    // Carrega explicitamente o libshacccg.suprx antes de iniciar o vitaGL
+    sceKernelLoadStartModule("ur0:/data/libshacccg.suprx", 0, nullptr, 0, nullptr, nullptr);
 
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
     sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
@@ -185,16 +178,19 @@ int main(int argc, char* argv[]) {
     init_network();
     frame_mutex = sceKernelCreateMutex("FrameMutex", 0, 0, nullptr);
 
-    // Inicializa vitaGL
-    vglInitExtended(0, SCREEN_W, SCREEN_H, 0x1800000, SCE_GXM_MULTISAMPLE_NONE);
+    // Inicializa vitaGL usando memória padrão segura
+    vglInitWithCustomThreshold(0, SCREEN_W, SCREEN_H, 0x1000000, 0, 0, 0, SCE_GXM_MULTISAMPLE_NONE);
     init_vitaGL_texture();
 
-    // Inicia Thread de Rede em segundo plano
     SceUID net_thid = sceKernelCreateThread("NetVideoThread", network_video_thread, 0x40, 0x10000, 0, 0, nullptr);
     sceKernelStartThread(net_thid, 0, nullptr);
 
-    // Inicializa ImGui
+    // Inicializa ImGui e constrói a fonte padrão
     ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+
     ImGui_ImplVitaGL_Init();
     ImGui_ImplVitaGL_TouchUsage(true);
     ImGui_ImplVitaGL_UseIndirectFrontTouch(true);
@@ -215,6 +211,10 @@ int main(int argc, char* argv[]) {
     };
 
     while (app_running) {
+        glViewport(0, 0, SCREEN_W, SCREEN_H);
+        glClearColor(0.06f, 0.07f, 0.10f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
         ImGui_ImplVitaGL_NewFrame();
 
         if (!is_streaming) {
@@ -257,7 +257,6 @@ int main(int argc, char* argv[]) {
                 sceKernelUnlockMutex(frame_mutex, 1);
             }
 
-            // Desenha o jogo em tela cheia sem bordas
             ImGui::SetNextWindowPos(ImVec2(0, 0));
             ImGui::SetNextWindowSize(ImVec2(SCREEN_W, SCREEN_H));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -266,10 +265,6 @@ int main(int argc, char* argv[]) {
             ImGui::End();
             ImGui::PopStyleVar();
         }
-
-        glViewport(0, 0, SCREEN_W, SCREEN_H);
-        glClearColor(0.05f, 0.05f, 0.07f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
 
         ImGui::Render();
         ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
