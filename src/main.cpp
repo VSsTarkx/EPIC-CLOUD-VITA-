@@ -271,3 +271,12 @@ int main(int argc, char* argv[]) {
         }
 
         glViewport(0, 0, SCREEN_W, SCREEN_H);
+glClearColor(0.05f, 0.05f, 0.07f, 1.0f);
+glClear(GL_COLOR_BUFFER_BIT);
+ImGui::Render();
+ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
+vglSwapBuffers(GL_FALSE);
+}
+vglEnd();
+return 0;
+}
