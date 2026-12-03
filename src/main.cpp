@@ -153,7 +153,7 @@ std::string vita_https_request(const std::string& url, const std::string& method
     int tpl = sceHttpCreateTemplate("EpicVitaCloud/2.0 (PSVita)", SCE_HTTP_VERSION_1_1, SCE_TRUE);
     if (tpl < 0) return "";
 
-    sceHttpsDisableOption(tpl, SCE_HTTPS_FLAG_SERVER_VERIFY);
+    sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
 
     int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
     if (conn < 0) {
