@@ -18,6 +18,7 @@ target_link_libraries(${PROJECT_NAME}
   imgui
   vitaGL
   vitashark
+  mathneon
   SceShaccCg_stub
   SceShaccCgExt
   taihen_stub
@@ -31,6 +32,8 @@ target_link_libraries(${PROJECT_NAME}
   SceVideodec_stub
   SceCommonDialog_stub
   SceAppUtil_stub
+  SceAppMgr_stub
+  SceKernelDmacMgr_stub
   ScePgf_stub
   ScePower_stub
   pthread
