@@ -323,10 +323,14 @@ init_vitaGL_texture();
 SceUID net_thid = sceKernelCreateThread("NetVideoThread", network_video_thread, 0x40, 0x10000, 0, 0, nullptr);
 sceKernelStartThread(net_thid, 0, nullptr);
 ImGui::CreateContext();
+ImGuiIO& io = ImGui::GetIO();
+io.DisplaySize = ImVec2((float)SCREEN_W, (float)SCREEN_H);
+io.Fonts->AddFontDefault();
 ImGui_ImplVitaGL_Init();
 ImGui_ImplVitaGL_TouchUsage(true);
 ImGui_ImplVitaGL_UseIndirectFrontTouch(true);
 ImGui_ImplVitaGL_GamepadUsage(true);
+ImGui_ImplVitaGL_MouseStickUsage(true);
 apply_greenvita_theme();
 if (epic_logged_in) {
 send_command("CMD:CATALOG");
@@ -462,9 +466,10 @@ ImGui::Image((void*)(intptr_t)stream_texture, ImVec2(SCREEN_W, SCREEN_H));
 ImGui::End();
 ImGui::PopStyleVar();
 }
+glDisable(GL_SCISSOR_TEST);
 ImGui::Render();
 ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
-vglSwapBuffers(GL_FALSE);
+vglSwapBuffers(GL_TRUE);
 }
 return 0;
 }
