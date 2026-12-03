@@ -14,11 +14,15 @@ jobs:
       - name: Baixar codigo do repositorio
         uses: actions/checkout@v4
 
-      - name: Instalar vitaGL e compilar ImGui-Vita
+      - name: Baixar ImGui-Vita
+        uses: actions/checkout@v4
+        with:
+          repository: Rinnegatamante/imgui-vita
+          path: imgui-vita
+
+      - name: Compilar e instalar ImGui-Vita
         run: |
-          vdpm vitaGL
-          git clone https://github.com /tmp/imgui-vita
-          cd /tmp/imgui-vita
+          cd imgui-vita
           make -j$(nproc)
           make install
 
