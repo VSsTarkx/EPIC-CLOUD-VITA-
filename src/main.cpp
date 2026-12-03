@@ -296,12 +296,11 @@ void apply_greenvita_theme() {
     style.ScrollbarRounding = 6.0f;
     style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.08f, 0.11f, 0.96f);
     style.Colors[ImGuiCol_Header] = ImVec4(0.12f, 0.45f, 0.85f, 0.80f);
-style.Colors[ImGuiCol_Button] = ImVec4(0.14f, 0.48f, 0.90f, 1.00f);
-style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.20f, 0.58f, 1.00f, 1.00f);
-style.Colors[ImGuiCol_FrameBg] = ImVec4(0.12f, 0.14f, 0.19f, 1.00f);
+    style.Colors[ImGuiCol_Button] = ImVec4(0.14f, 0.48f, 0.90f, 1.00f);
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.20f, 0.58f, 1.00f, 1.00f);
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.12f, 0.14f, 0.19f, 1.00f);
 }
 int main(int argc, char* argv[]) {
-// Inicializa AppUtil (obrigatório para ImGui-Vita não travar na tela verde)
 SceAppUtilInitParam initParam;
 SceAppUtilBootParam bootParam;
 memset(&initParam, 0, sizeof(SceAppUtilInitParam));
@@ -317,16 +316,13 @@ sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
 load_session();
 init_network();
 frame_mutex = sceKernelCreateMutex("FrameMutex", 0, 0, nullptr);
-// Inicialização padrão estável do vitaGL (evita tela verde)
 vglInit(0x1000000);
 init_vitaGL_texture();
 SceUID net_thid = sceKernelCreateThread("NetVideoThread", network_video_thread, 0x40, 0x10000, 0, 0, nullptr);
 sceKernelStartThread(net_thid, 0, nullptr);
+// Inicialização oficial completa do ImGui-Vita (cria atlas de fonte e shader automaticamente)
 ImGui::CreateContext();
-ImGuiIO& io = ImGui::GetIO();
-io.DisplaySize = ImVec2((float)SCREEN_W, (float)SCREEN_H);
-io.Fonts->AddFontDefault();
-ImGui_ImplVitaGL_Init();
+ImGui_ImplVitaGL_Init_Extended();
 ImGui_ImplVitaGL_TouchUsage(true);
 ImGui_ImplVitaGL_UseIndirectFrontTouch(true);
 ImGui_ImplVitaGL_GamepadUsage(true);
@@ -338,7 +334,7 @@ send_command("CMD:CATALOG");
 int active_tab = 0;
 while (app_running) {
 glViewport(0, 0, SCREEN_W, SCREEN_H);
-glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
+glClearColor(0.05f, 0.06f, 0.09f, 1.0f);
 glClear(GL_COLOR_BUFFER_BIT);
 ImGui_ImplVitaGL_NewFrame();
 if (!is_streaming) {
@@ -466,7 +462,6 @@ ImGui::Image((void*)(intptr_t)stream_texture, ImVec2(SCREEN_W, SCREEN_H));
 ImGui::End();
 ImGui::PopStyleVar();
 }
-glDisable(GL_SCISSOR_TEST);
 ImGui::Render();
 ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
 vglSwapBuffers(GL_TRUE);
