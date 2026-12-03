@@ -26,7 +26,7 @@ jobs:
           make -j$(nproc)
           make install
 
-            - name: Compilar projeto
+      - name: Compilar projeto
         run: |
           mkdir -p build && cd build
           cmake -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake ..
