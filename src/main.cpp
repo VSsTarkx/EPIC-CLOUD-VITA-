@@ -4,6 +4,7 @@
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <psp2/power.h>
+#include <psp2/apputil.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
 #include <psp2/sysmodule.h>
@@ -20,28 +21,24 @@
 #include <vector>
 #include <string>
 
-// Resolução de tela do Vita e resolução interna do Stream (720p)
 #define SCREEN_W 960
 #define SCREEN_H 544
 #define STREAM_W 1280
 #define STREAM_H 720
 #define MAX_UDP_PACKET 65507
 
-// Perfis de Qualidade (estilo GreenVita)
 enum RenderMode {
     MODE_STABLE_BGR565 = 0,
     MODE_LOW_LATENCY_NV12 = 1,
     MODE_HIGH_FIDELITY_RGBA8888 = 2
 };
 
-// Estado Global
 char server_ip[64] = "192.168.1.100";
 int server_port = 5000;
-int bitrate_mbps = 10; // 2 a 15 Mbps
-int selected_render_mode = MODE_LOW_LATENCY_NV12; // Experimental Default
+int bitrate_mbps = 10;
+int selected_render_mode = MODE_LOW_LATENCY_NV12;
 bool rear_touch_l2r2 = true;
 
-// Conta Epic Games & Catálogo
 char epic_auth_code[128] = "";
 char epic_username[64] = "Desconectado";
 bool epic_logged_in = false;
@@ -52,7 +49,6 @@ struct EpicGameItem {
     std::string app_name;
 };
 std::vector<EpicGameItem> user_catalog;
-int selected_game_idx = -1;
 
 std::atomic<bool> is_streaming(false);
 std::atomic<bool> app_running(true);
@@ -60,7 +56,6 @@ std::atomic<bool> app_running(true);
 int udp_sock = -1;
 SceNetSockaddrIn server_addr;
 
-// Buffers de Vídeo (alocado para comportar até 1280x720 RGBA8888 = ~3.68 MB)
 GLuint stream_texture;
 uint8_t* raw_stream_buffer = nullptr;
 uint8_t* display_rgba_buffer = nullptr;
@@ -69,10 +64,10 @@ SceUID frame_mutex;
 
 #pragma pack(push, 1)
 struct VitaInputPacket {
-    uint32_t magic;      // 0x45504943 ("EPIC")
-    uint32_t buttons;    // Botões físicos + virtuais
-    uint8_t lx, ly;      // Analógico Esquerdo
-    uint8_t rx, ry;      // Analógico Direito
+    uint32_t magic;
+    uint32_t buttons;
+    uint8_t lx, ly;
+    uint8_t rx, ry;
 };
 #pragma pack(pop)
 
@@ -83,7 +78,6 @@ enum ExtraButtons {
     VITA_BTN_R3 = (1 << 27)
 };
 
-// Conversão rápida NV12 (YUV 4:2:0 BT.709 Limited) -> RGBA8888 para o vitaGL
 void convert_nv12_bt709_to_rgba(const uint8_t* nv12, uint8_t* rgba, int w, int h) {
     const uint8_t* y_plane = nv12;
     const uint8_t* uv_plane = nv12 + (w * h);
@@ -97,7 +91,6 @@ void convert_nv12_bt709_to_rgba(const uint8_t* nv12, uint8_t* rgba, int w, int h
             int u = uv_row[i] - 128;
             int v = uv_row[i + 1] - 128;
 
-            // Coeficientes BT.709 Limited Range (16-235)
             int r_diff = (459 * v) >> 8;
             int g_diff = (-55 * u - 136 * v) >> 8;
             int b_diff = (541 * u) >> 8;
@@ -145,7 +138,7 @@ void load_session() {
 void init_network() {
     sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
     SceNetInitParam netInitParam;
-    int size = 4 * 1024 * 1024;
+    int size = 2 * 1024 * 1024;
     netInitParam.memory = malloc(size);
     netInitParam.size = size;
     netInitParam.flags = 0;
@@ -156,8 +149,7 @@ void init_network() {
     int nonblock = 1;
     sceNetSetsockopt(udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
 
-    // Buffer de 2MB para suportar frames 720p até 15 Mbps sem perda de pacotes
-    int rcvbuf = 2 * 1024 * 1024;
+    int rcvbuf = 1024 * 1024;
     sceNetSetsockopt(udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
 }
 
@@ -190,7 +182,7 @@ void parse_catalog_packet(const char* payload) {
 size_t get_expected_frame_bytes() {
     if (selected_render_mode == MODE_STABLE_BGR565) return STREAM_W * STREAM_H * 2;
     if (selected_render_mode == MODE_LOW_LATENCY_NV12) return (STREAM_W * STREAM_H * 3) / 2;
-    return STREAM_W * STREAM_H * 4; // RGBA8888
+    return STREAM_W * STREAM_H * 4;
 }
 
 int network_video_thread(SceSize args, void* argp) {
@@ -201,7 +193,6 @@ int network_video_thread(SceSize args, void* argp) {
     while (app_running) {
         int len = sceNetRecvfrom(udp_sock, recv_buf, MAX_UDP_PACKET, 0, (SceNetSockaddr*)&from_addr, &from_len);
         if (len > 0) {
-            // Verifica se é resposta de Login ou Catálogo da Epic Games
             if (len > 5 && memcmp(recv_buf, "AUTH:", 5) == 0) {
                 recv_buf[len] = '\0';
                 char* resp = (char*)(recv_buf + 5);
@@ -223,7 +214,6 @@ int network_video_thread(SceSize args, void* argp) {
                 continue;
             }
 
-            // Pacote de Frame de Vídeo 720p
             if (is_streaming && len > 8) {
                 uint32_t offset = *(uint32_t*)(recv_buf);
                 uint32_t chunk_size = *(uint32_t*)(recv_buf + 4);
@@ -239,7 +229,7 @@ int network_video_thread(SceSize args, void* argp) {
                 }
             }
         } else {
-            sceKernelDelayThread(300);
+            sceKernelDelayThread(500);
         }
     }
 
@@ -290,59 +280,58 @@ void init_vitaGL_texture() {
     memset(raw_stream_buffer, 0, max_720p_rgba);
     memset(display_rgba_buffer, 0, max_720p_rgba);
 
-glGenTextures(1, &stream_texture);
-glBindTexture(GL_TEXTURE_2D, stream_texture);
-glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, STREAM_W, STREAM_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, display_rgba_buffer);
+    glGenTextures(1, &stream_texture);
+    glBindTexture(GL_TEXTURE_2D, stream_texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, STREAM_W, STREAM_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, display_rgba_buffer);
 }
 
 void apply_greenvita_theme() {
-ImGui::StyleColorsDark();
-ImGuiStyle& style = ImGui::GetStyle();
-style.WindowRounding = 10.0f;
-style.FrameRounding = 6.0f;
-style.ChildRounding = 6.0f;
-style.ScrollbarRounding = 6.0f;
-style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.08f, 0.11f, 0.96f);
-style.Colors[ImGuiCol_Header] = ImVec4(0.12f, 0.45f, 0.85f, 0.80f);
+    ImGui::StyleColorsDark();
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding = 10.0f;
+    style.FrameRounding = 6.0f;
+    style.ChildRounding = 6.0f;
+    style.ScrollbarRounding = 6.0f;
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.08f, 0.11f, 0.96f);
+    style.Colors[ImGuiCol_Header] = ImVec4(0.12f, 0.45f, 0.85f, 0.80f);
 style.Colors[ImGuiCol_Button] = ImVec4(0.14f, 0.48f, 0.90f, 1.00f);
 style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.20f, 0.58f, 1.00f, 1.00f);
 style.Colors[ImGuiCol_FrameBg] = ImVec4(0.12f, 0.14f, 0.19f, 1.00f);
 }
-
-void apply_greenvita_theme() {
-ImGui::StyleColorsDark();
-ImGuiStyle& style = ImGui::GetStyle();
-style.WindowRounding = 10.0f;
-style.FrameRounding = 6.0f;
-style.ChildRounding = 6.0f;
-style.ScrollbarRounding = 6.0f;
-style.Colors[ImGuiCol_WindowBg] = ImVec4(0.07f, 0.08f, 0.11f, 0.96f);
-style.Colors[ImGuiCol_Header] = ImVec4(0.12f, 0.45f, 0.85f, 0.80f);
-style.Colors[ImGuiCol_Button] = ImVec4(0.14f, 0.48f, 0.90f, 1.00f);
-style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.20f, 0.58f, 1.00f, 1.00f);
-style.Colors[ImGuiCol_FrameBg] = ImVec4(0.12f, 0.14f, 0.19f, 1.00f);
-}
-
-vglInitWithCustomThreshold(0, SCREEN_W, SCREEN_H, 0x1800000, 0, 0, 0, SCE_GXM_MULTISAMPLE_NONE);
+int main(int argc, char* argv[]) {
+// Inicializa AppUtil (obrigatório para ImGui-Vita não travar na tela verde)
+SceAppUtilInitParam initParam;
+SceAppUtilBootParam bootParam;
+memset(&initParam, 0, sizeof(SceAppUtilInitParam));
+memset(&bootParam, 0, sizeof(SceAppUtilBootParam));
+sceAppUtilInit(&initParam, &bootParam);
+scePowerSetArmClockFrequency(444);
+scePowerSetBusClockFrequency(222);
+scePowerSetGpuClockFrequency(222);
+scePowerSetGpuXbarClockFrequency(166);
+sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
+sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
+load_session();
+init_network();
+frame_mutex = sceKernelCreateMutex("FrameMutex", 0, 0, nullptr);
+// Inicialização padrão estável do vitaGL (evita tela verde)
+vglInit(0x1000000);
 init_vitaGL_texture();
 SceUID net_thid = sceKernelCreateThread("NetVideoThread", network_video_thread, 0x40, 0x10000, 0, 0, nullptr);
 sceKernelStartThread(net_thid, 0, nullptr);
 ImGui::CreateContext();
-ImGuiIO& io = ImGui::GetIO();
-io.Fonts->AddFontDefault();
-io.Fonts->Build();
 ImGui_ImplVitaGL_Init();
 ImGui_ImplVitaGL_TouchUsage(true);
 ImGui_ImplVitaGL_UseIndirectFrontTouch(true);
 ImGui_ImplVitaGL_GamepadUsage(true);
 apply_greenvita_theme();
-// Se já havia sessão salva, solicita o catálogo da Epic automaticamente
 if (epic_logged_in) {
 send_command("CMD:CATALOG");
 }
-int active_tab = 0; // 0 = Biblioteca Epic, 1 = Conta Epic Games, 2 = Qualidade & Rede (720p/15Mbps)
+int active_tab = 0;
 while (app_running) {
 glViewport(0, 0, SCREEN_W, SCREEN_H);
 glClearColor(0.05f, 0.06f, 0.08f, 1.0f);
@@ -352,7 +341,6 @@ if (!is_streaming) {
 ImGui::SetNextWindowPos(ImVec2(16, 14));
 ImGui::SetNextWindowSize(ImVec2(928, 516));
 ImGui::Begin("EPIC CLOUD VITA v1.0  |  720p Cloud Streaming", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
-// Barra Superior Estilo GreenVita (Status da Conta + Abas)
 ImGui::TextColored(epic_logged_in ? ImVec4(0.2f, 1.0f, 0.5f, 1.0f) : ImVec4(1.0f, 0.6f, 0.2f, 1.0f),
 "Conta Epic: %s", epic_username);
 ImGui::SameLine(340);
@@ -362,7 +350,6 @@ if (ImGui::Button("Conta Epic Games", ImVec2(180, 34))) active_tab = 1;
 ImGui::SameLine();
 if (ImGui::Button("Qualidade & Rede", ImVec2(180, 34))) active_tab = 2;
 ImGui::Separator();
-// ABA 0: CATÁLOGO DE JOGOS DA CONTA EPIC
 if (active_tab == 0) {
 ImGui::TextColored(ImVec4(0.4f, 0.8f, 1.0f, 1.0f), "Seus Jogos Disponiveis na Epic Games (720p @ %d Mbps):", bitrate_mbps);
 ImGui::SameLine(730);
@@ -395,7 +382,6 @@ is_streaming = true;
 }
 ImGui::EndChild();
 }
-// ABA 1: CONTA EPIC GAMES (AUTENTICAÇÃO OAUTH2)
 else if (active_tab == 1) {
 ImGui::TextColored(ImVec4(0.3f, 0.85f, 1.0f, 1.0f), "Autenticacao Oficial Epic Games Store");
 ImGui::Spacing();
@@ -424,7 +410,6 @@ save_session();
 send_command("CMD:LOGOUT");
 }
 }
-// ABA 2: QUALIDADE & REDE (720P, ATÉ 15 MBPS, BGR565 / NV12 BT.709 / RGBA8888)
 else if (active_tab == 2) {
 ImGui::TextColored(ImVec4(0.3f, 0.85f, 1.0f, 1.0f), "Servidor Cloud & Taxa de Bits (720p Nativo)");
 ImGui::InputText("IP do Servidor Cloud", server_ip, sizeof(server_ip));
@@ -449,7 +434,6 @@ save_session();
 snprintf(status_msg, sizeof(status_msg), "Configuracoes salvas (720p @ %d Mbps).", bitrate_mbps);
 }
 }
-// Rodapé de Status
 ImGui::SetCursorPosY(482);
 ImGui::Separator();
 ImGui::TextColored(ImVec4(0.7f, 0.8f, 0.9f, 1.0f), "Status: %s", status_msg);
@@ -470,7 +454,6 @@ glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, STREAM_W, STREAM_H, GL_RGBA, GL_UNSIGNED
 new_frame_ready = false;
 sceKernelUnlockMutex(frame_mutex, 1);
 }
-// Escala o vídeo 720p (1280x720) perfeitamente para a tela do Vita (960x544) via GPU vitaGL
 ImGui::SetNextWindowPos(ImVec2(0, 0));
 ImGui::SetNextWindowSize(ImVec2(SCREEN_W, SCREEN_H));
 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
