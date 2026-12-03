@@ -10,6 +10,7 @@
 #include <vitaGL.h>
 #include <imgui_vita.h>
 
+#include <malloc.h>
 #include <cstring>
 #include <cstdlib>
 #include <cstdio>
@@ -100,14 +101,13 @@ int network_video_thread(SceSize args, void* argp) {
 
         int len = sceNetRecvfrom(udp_sock, recv_buf, MAX_UDP_PACKET, 0, (SceNetSockaddr*)&from_addr, &from_len);
         if (len > 8) {
-            // Cabeçalho simples: [uint32_t offset][uint32_t chunk_size][dados RGB565/JPEG/H264]
+            // Cabeçalho simples: [uint32_t offset][uint32_t chunk_size][dados RGB565]
             uint32_t offset = *(uint32_t*)(recv_buf);
             uint32_t chunk_size = *(uint32_t*)(recv_buf + 4);
 
             if (offset + chunk_size <= (SCREEN_W * SCREEN_H * 2)) {
                 sceKernelLockMutex(frame_mutex, 1, nullptr);
                 memcpy(frame_rgb_buffer + offset, recv_buf + 8, chunk_size);
-                // Se for o último pedaço do frame (final da tela)
                 if (offset + chunk_size >= (SCREEN_W * SCREEN_H * 2) - 2048) {
                     new_frame_ready = true;
                 }
@@ -168,7 +168,6 @@ void init_vitaGL_texture() {
     glBindTexture(GL_TEXTURE_2D, stream_texture);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    // RGB565 reduz pela metade a largura de banda na rede mantendo ótima qualidade no OLED/LCD do Vita
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, SCREEN_W, SCREEN_H, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, frame_rgb_buffer);
 }
 
@@ -201,7 +200,6 @@ int main(int argc, char* argv[]) {
     ImGui_ImplVitaGL_UseIndirectFrontTouch(true);
     ImGui_ImplVitaGL_GamepadUsage(true);
     
-    // Estilo visual escuro moderno (estilo Epic Games Store)
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowRounding = 8.0f;
@@ -251,7 +249,6 @@ int main(int argc, char* argv[]) {
         } else {
             process_and_send_inputs();
 
-            // Atualiza textura OpenGL via vitaGL se chegou um frame novo
             if (new_frame_ready) {
                 sceKernelLockMutex(frame_mutex, 1, nullptr);
                 glBindTexture(GL_TEXTURE_2D, stream_texture);
@@ -264,19 +261,20 @@ int main(int argc, char* argv[]) {
             ImGui::SetNextWindowPos(ImVec2(0, 0));
             ImGui::SetNextWindowSize(ImVec2(SCREEN_W, SCREEN_H));
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-            ImGui::Begin("GameStream", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs);
+            ImGui::Begin("GameStream", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoInputs);
             ImGui::Image((void*)(intptr_t)stream_texture, ImVec2(SCREEN_W, SCREEN_H));
             ImGui::End();
             ImGui::PopStyleVar();
         }
 
         glViewport(0, 0, SCREEN_W, SCREEN_H);
-glClearColor(0.05f, 0.05f, 0.07f, 1.0f);
-glClear(GL_COLOR_BUFFER_BIT);
-ImGui::Render();
-ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
-vglSwapBuffers(GL_FALSE);
-}
-vglEnd();
-return 0;
+        glClearColor(0.05f, 0.05f, 0.07f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        ImGui::Render();
+        ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
+        vglSwapBuffers(GL_FALSE);
+    }
+
+    return 0;
 }
