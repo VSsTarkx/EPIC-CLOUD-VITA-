@@ -15,7 +15,7 @@ set(VITA_APP_NAME "Epic Vita Cloud")
 set(VITA_TITLEID  "EPVC00001")
 set(VITA_VERSION  "02.00")
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17 -O3")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17 -O3 -Wno-narrowing")
 
 add_executable(${PROJECT_NAME}
   src/main.cpp
