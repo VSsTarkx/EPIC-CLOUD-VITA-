@@ -15,8 +15,8 @@ add_executable(${PROJECT_NAME}
 )
 
 target_link_libraries(${PROJECT_NAME}
-  vitaGL
   imgui
+  vitaGL
   vitashark
   SceShaccCg_stub
   SceShaccCgExt
