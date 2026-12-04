@@ -24,7 +24,7 @@ add_executable(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME}
   vita2d
   SceDisplay_stub
-  SceSharedFb_stub
+  SceSharedFb_stub_weak
   SceCtrl_stub
   SceAudio_stub
   SceTouch_stub
