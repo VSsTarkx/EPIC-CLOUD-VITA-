@@ -447,7 +447,7 @@ IM_COL32(10, 14, 22, 255)
 }
 }
 void render_ui() {
-ImDrawList* dl = ImGui::GetBackgroundDrawList();
+ImDrawList* dl = ImGui::GetWindowDrawList();
 // Fundo estilo GreenVita / Epic Cloud
 dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(11, 15, 23, 255));
 if (g_streaming) {
@@ -707,7 +707,6 @@ vglSwapBuffers(GL_TRUE);
 }
 ImGui_ImplVitaGL_Shutdown();
 ImGui::DestroyContext();
-vglEnd();
 sceKernelExitProcess(0);
 return 0;
 }
