@@ -8,7 +8,7 @@ set(VITA_APP_NAME "Epic Cloud Vita")
 set(VITA_TITLEID  "EPICVITA1")
 set(VITA_VERSION  "01.00")
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon -wno-narrowing")
 
 add_executable(${PROJECT_NAME}
   src/main.cpp
@@ -16,6 +16,8 @@ add_executable(${PROJECT_NAME}
 
 target_link_libraries(${PROJECT_NAME}
   imgui
+  SceHttp_stub
+  SceSsl_stub
   vitaGL
   vitashark
   mathneon
