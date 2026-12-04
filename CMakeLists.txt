@@ -15,16 +15,21 @@ set(VITA_APP_NAME "Epic Vita Cloud")
 set(VITA_TITLEID  "EPVC00001")
 set(VITA_VERSION  "02.00")
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17 -O3 -Wno-narrowing")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17 -O3 -Wno-narrowing -fpermissive")
 
 add_executable(${PROJECT_NAME}
   src/main.cpp
 )
 
 target_link_libraries(${PROJECT_NAME}
-  vita2d
+  imgui
+  vitaGL
+  vitashark
+  SceShaccCgExt
+  taihen_stub
+  SceShaccCg_stub
+  SceKernelDmacMgr_stub
   SceDisplay_stub
-  SceDriverUser_stub
   SceCtrl_stub
   SceAudio_stub
   SceTouch_stub
@@ -37,13 +42,8 @@ target_link_libraries(${PROJECT_NAME}
   SceIme_stub
   SceAppUtil_stub
   SceCommonDialog_stub
-  ScePower_stub
   SceGxm_stub
-  ScePgf_stub
-  ScePvf_stub
-  freetype
-  png
-  jpeg
+  mathneon
   z
   m
   c
