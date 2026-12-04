@@ -24,6 +24,7 @@ add_executable(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME}
   vita2d
   SceDisplay_stub
+  SceSharedFb_stub
   SceCtrl_stub
   SceAudio_stub
   SceTouch_stub
@@ -39,6 +40,7 @@ target_link_libraries(${PROJECT_NAME}
   ScePower_stub
   SceGxm_stub
   ScePgf_stub
+  ScePvf_stub
   freetype
   png
   jpeg
