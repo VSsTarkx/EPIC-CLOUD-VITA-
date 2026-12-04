@@ -447,6 +447,14 @@ IM_COL32(10, 14, 22, 255)
 }
 }
 void render_ui() {
+ImGui::SetNextWindowPos(ImVec2(0, 0));
+ImGui::SetNextWindowSize(ImVec2(SCREEN_W, SCREEN_H));
+ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+ImGui::Begin("EpicVitaCloudRoot", nullptr,
+ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
 ImDrawList* dl = ImGui::GetWindowDrawList();
 // Fundo estilo GreenVita / Epic Cloud
 dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(11, 15, 23, 255));
@@ -466,6 +474,8 @@ dl->AddText(ImVec2(170, 295), IM_COL32(241, 196, 15, 255),
 dl->AddRectFilled(ImVec2(170, 345), ImVec2(790, 388), IM_COL32(32, 42, 60, 255), 6.0f);
 dl->AddText(ImVec2(190, 359), IM_COL32(255, 255, 255, 255),
 "Aperte [START + SELECT + L1] para encerrar e voltar ao Catalogo");
+ImGui::End();
+ImGui::PopStyleVar(2);
 return;
 }
 // Barra superior
@@ -583,6 +593,8 @@ dl->AddText(ImVec2(62, ry + 16), sel ? IM_COL32(10, 15, 20, 255) : IM_COL32(235,
 dl->AddRectFilled(ImVec2(0, 510), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(15, 20, 30, 255));
 dl->AddText(ImVec2(18, 519), IM_COL32(190, 215, 240, 255), g_status_msg.c_str());
 dl->AddText(ImVec2(760, 519), IM_COL32(130, 150, 175, 255), "[L1 / R1] Mudar Aba");
+ImGui::End();
+ImGui::PopStyleVar(2);
 }
 int main() {
 sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
