@@ -29,6 +29,7 @@ target_link_libraries(${PROJECT_NAME}
   taihen_stub
   SceShaccCg_stub
   SceKernelDmacMgr_stub
+  SceAppMgr_stub
   SceDisplay_stub
   SceCtrl_stub
   SceAudio_stub
@@ -43,6 +44,7 @@ target_link_libraries(${PROJECT_NAME}
   SceAppUtil_stub
   SceCommonDialog_stub
   SceGxm_stub
+  SceLibKernel_stub
   mathneon
   z
   m
