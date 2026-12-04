@@ -12,6 +12,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon 
 
 add_executable(${PROJECT_NAME}
   src/main.cpp
+  src/cloud_engine.cpp
 )
 
 target_link_libraries(${PROJECT_NAME}
