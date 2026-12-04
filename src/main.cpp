@@ -385,7 +385,7 @@ const RGBA palette[] = {
 {40, 125, 210, 255}, {46, 168, 95, 255}, {195, 75, 55, 255},
 {135, 75, 195, 255}, {215, 135, 35, 255}, {35, 155, 165, 255}
 };
-while ((pos = res.find(""appName"", pos)) != std::string::npos) {
+while ((pos = res.find("\"appName\"", pos)) != std::string::npos) {
 std::string chunk = res.substr(pos, 500);
 std::string app = extract_json_value(chunk, "appName");
 std::string title = extract_json_value(chunk, "title");
