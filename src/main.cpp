@@ -15,13 +15,12 @@
 #include <psp2/io/stat.h>
 
 #include <vitaGL.h>
-#include <imgui.h>
-#include <imgui_impl_vitagl.h>
 
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
+#include <cstdint>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -30,12 +29,16 @@
 #define SCREEN_W 960
 #define SCREEN_H 544
 
+struct RGBA {
+    uint8_t r, g, b, a;
+};
+
 struct GameItem {
     std::string app_name;
     std::string title;
     std::string genre;
     std::string provider; // "xCloud" ou "GeForce NOW"
-    ImU32 accent_color;
+    RGBA accent_color;
     bool owned;
     bool favorite;
 };
@@ -89,6 +92,141 @@ static uint16_t g_ime_input[SCE_IME_DIALOG_MAX_TEXT_LENGTH + 1];
 static uint16_t g_ime_initial[SCE_IME_DIALOG_MAX_TEXT_LENGTH + 1];
 static uint16_t g_ime_title[128];
 
+// Fonte bitmap 8x8 ASCII (32..126) para renderizacao 100% nativa em vitaGL
+static const uint8_t FONT8X8[95][8] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00}, // ' '
+    {0x18,0x3C,0x3C,0x18,0x18,0x00,0x18,0x00}, // '!'
+    {0x36,0x36,0x00,0x00,0x00,0x00,0x00,0x00}, // '"'
+    {0x36,0x36,0x7F,0x36,0x7F,0x36,0x36,0x00}, // '#'
+    {0x0C,0x3E,0x03,0x1E,0x30,0x1F,0x0C,0x00}, // '$'
+    {0x00,0x63,0x33,0x18,0x0C,0x66,0x63,0x00}, // '%'
+    {0x1C,0x36,0x1C,0x6E,0x3B,0x33,0x6E,0x00}, // '&'
+    {0x06,0x06,0x03,0x00,0x00,0x00,0x00,0x00}, // '''
+    {0x18,0x0C,0x06,0x06,0x06,0x0C,0x18,0x00}, // '('
+    {0x06,0x0C,0x18,0x18,0x18,0x0C,0x06,0x00}, // ')'
+    {0x00,0x66,0x3C,0xFF,0x3C,0x66,0x00,0x00}, // '*'
+    {0x00,0x0C,0x0C,0x3F,0x0C,0x0C,0x00,0x00}, // '+'
+    {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C,0x06}, // ','
+    {0x00,0x00,0x00,0x3F,0x00,0x00,0x00,0x00}, // '-'
+    {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C,0x00}, // '.'
+    {0x60,0x30,0x18,0x0C,0x06,0x03,0x01,0x00}, // '/'
+    {0x3E,0x63,0x73,0x7B,0x6F,0x67,0x3E,0x00}, // '0'
+    {0x0C,0x0E,0x0C,0x0C,0x0C,0x0C,0x3F,0x00}, // '1'
+    {0x1E,0x33,0x30,0x1C,0x06,0x33,0x3F,0x00}, // '2'
+    {0x1E,0x33,0x30,0x1C,0x30,0x33,0x1E,0x00}, // '3'
+    {0x38,0x3C,0x36,0x33,0x7F,0x30,0x78,0x00}, // '4'
+    {0x3F,0x03,0x1F,0x30,0x30,0x33,0x1E,0x00}, // '5'
+    {0x1C,0x06,0x03,0x1F,0x33,0x33,0x1E,0x00}, // '6'
+    {0x3F,0x33,0x30,0x18,0x0C,0x0C,0x0C,0x00}, // '7'
+    {0x1E,0x33,0x33,0x1E,0x33,0x33,0x1E,0x00}, // '8'
+    {0x1E,0x33,0x33,0x3E,0x30,0x18,0x0E,0x00}, // '9'
+    {0x00,0x0C,0x0C,0x00,0x00,0x0C,0x0C,0x00}, // ':'
+    {0x00,0x0C,0x0C,0x00,0x00,0x0C,0x0C,0x06}, // ';'
+    {0x18,0x0C,0x06,0x03,0x06,0x0C,0x18,0x00}, // '<'
+    {0x00,0x00,0x3F,0x00,0x00,0x3F,0x00,0x00}, // '='
+    {0x06,0x0C,0x18,0x30,0x18,0x0C,0x06,0x00}, // '>'
+    {0x1E,0x33,0x30,0x18,0x0C,0x00,0x0C,0x00}, // '?'
+    {0x3E,0x63,0x7B,0x7B,0x7B,0x03,0x1E,0x00}, // '@'
+    {0x0C,0x1E,0x33,0x33,0x3F,0x33,0x33,0x00}, // 'A'
+    {0x3F,0x66,0x66,0x3E,0x66,0x66,0x3F,0x00}, // 'B'
+    {0x3C,0x66,0x03,0x03,0x03,0x66,0x3C,0x00}, // 'C'
+    {0x1F,0x36,0x66,0x66,0x66,0x36,0x1F,0x00}, // 'D'
+    {0x7F,0x46,0x16,0x1E,0x16,0x46,0x7F,0x00}, // 'E'
+    {0x7F,0x46,0x16,0x1E,0x16,0x06,0x0F,0x00}, // 'F'
+    {0x3C,0x66,0x03,0x03,0x73,0x66,0x7C,0x00}, // 'G'
+    {0x33,0x33,0x33,0x3F,0x33,0x33,0x33,0x00}, // 'H'
+    {0x1E,0x0C,0x0C,0x0C,0x0C,0x0C,0x1E,0x00}, // 'I'
+    {0x78,0x30,0x30,0x30,0x33,0x33,0x1E,0x00}, // 'J'
+    {0x67,0x66,0x36,0x1E,0x36,0x66,0x67,0x00}, // 'K'
+    {0x0F,0x06,0x06,0x06,0x46,0x66,0x7F,0x00}, // 'L'
+    {0x63,0x77,0x7F,0x7F,0x6B,0x63,0x63,0x00}, // 'M'
+    {0x63,0x67,0x6F,0x7B,0x73,0x63,0x63,0x00}, // 'N'
+    {0x1C,0x36,0x63,0x63,0x63,0x36,0x1C,0x00}, // 'O'
+    {0x3F,0x66,0x66,0x3E,0x06,0x06,0x0F,0x00}, // 'P'
+    {0x1E,0x33,0x33,0x33,0x3B,0x1E,0x38,0x00}, // 'Q'
+    {0x3F,0x66,0x66,0x3E,0x36,0x66,0x67,0x00}, // 'R'
+    {0x1E,0x33,0x07,0x0E,0x38,0x33,0x1E,0x00}, // 'S'
+    {0x3F,0x2D,0x0C,0x0C,0x0C,0x0C,0x1E,0x00}, // 'T'
+    {0x33,0x33,0x33,0x33,0x33,0x33,0x3F,0x00}, // 'U'
+    {0x33,0x33,0x33,0x33,0x33,0x1E,0x0C,0x00}, // 'V'
+    {0x63,0x63,0x63,0x6B,0x7F,0x77,0x63,0x00}, // 'W'
+    {0x63,0x63,0x36,0x1C,0x1C,0x36,0x63,0x00}, // 'X'
+    {0x33,0x33,0x33,0x1E,0x0C,0x0C,0x1E,0x00}, // 'Y'
+    {0x7F,0x63,0x31,0x18,0x4C,0x66,0x7F,0x00}, // 'Z'
+    {0x1E,0x06,0x06,0x06,0x06,0x06,0x1E,0x00}, // '['
+    {0x03,0x06,0x0C,0x18,0x30,0x60,0x40,0x00}, // '\'
+    {0x1E,0x18,0x18,0x18,0x18,0x18,0x1E,0x00}, // ']'
+    {0x08,0x1C,0x36,0x63,0x00,0x00,0x00,0x00}, // '^'
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF}, // '_'
+    {0x0C,0x0C,0x18,0x00,0x00,0x00,0x00,0x00}, // '`'
+    {0x00,0x00,0x1E,0x30,0x3E,0x33,0x6E,0x00}, // 'a'
+    {0x07,0x06,0x06,0x3E,0x66,0x66,0x3B,0x00}, // 'b'
+    {0x00,0x00,0x1E,0x33,0x03,0x33,0x1E,0x00}, // 'c'
+    {0x38,0x30,0x30,0x3E,0x33,0x33,0x6E,0x00}, // 'd'
+    {0x00,0x00,0x1E,0x33,0x3F,0x03,0x1E,0x00}, // 'e'
+    {0x1C,0x36,0x06,0x0F,0x06,0x06,0x0F,0x00}, // 'f'
+    {0x00,0x00,0x6E,0x33,0x33,0x3E,0x30,0x1F}, // 'g'
+    {0x07,0x06,0x36,0x6E,0x66,0x66,0x67,0x00}, // 'h'
+    {0x0C,0x00,0x0E,0x0C,0x0C,0x0C,0x1E,0x00}, // 'i'
+    {0x30,0x00,0x30,0x30,0x30,0x33,0x33,0x1E}, // 'j'
+    {0x07,0x06,0x66,0x36,0x1E,0x36,0x67,0x00}, // 'k'
+    {0x0E,0x0C,0x0C,0x0C,0x0C,0x0C,0x1E,0x00}, // 'l'
+    {0x00,0x00,0x33,0x7F,0x7F,0x6B,0x63,0x00}, // 'm'
+    {0x00,0x00,0x1F,0x33,0x33,0x33,0x33,0x00}, // 'n'
+    {0x00,0x00,0x1E,0x33,0x33,0x33,0x1E,0x00}, // 'o'
+    {0x00,0x00,0x3B,0x66,0x66,0x3E,0x06,0x0F}, // 'p'
+    {0x00,0x00,0x6E,0x33,0x33,0x3E,0x30,0x78}, // 'q'
+    {0x00,0x00,0x3B,0x6E,0x66,0x06,0x0F,0x00}, // 'r'
+    {0x00,0x00,0x3E,0x03,0x1E,0x30,0x1F,0x00}, // 's'
+    {0x08,0x0C,0x3E,0x0C,0x0C,0x2C,0x18,0x00}, // 't'
+    {0x00,0x00,0x33,0x33,0x33,0x33,0x6E,0x00}, // 'u'
+    {0x00,0x00,0x33,0x33,0x33,0x1E,0x0C,0x00}, // 'v'
+    {0x00,0x00,0x63,0x6B,0x7F,0x7F,0x36,0x00}, // 'w'
+    {0x00,0x00,0x63,0x36,0x1C,0x36,0x63,0x00}, // 'x'
+    {0x00,0x00,0x33,0x33,0x33,0x3E,0x30,0x1F}, // 'y'
+    {0x00,0x00,0x3F,0x19,0x0C,0x26,0x3F,0x00}, // 'z'
+    {0x38,0x0C,0x0C,0x07,0x0C,0x0C,0x38,0x00}, // '{'
+    {0x18,0x18,0x18,0x00,0x18,0x18,0x18,0x00}, // '|'
+    {0x07,0x0C,0x0C,0x38,0x0C,0x0C,0x07,0x00}, // '}'
+    {0x6E,0x3B,0x00,0x00,0x00,0x00,0x00,0x00}  // '~'
+};
+
+void gl_rect(float x, float y, float w, float h, RGBA c) {
+    glColor4ub(c.r, c.g, c.b, c.a);
+    glBegin(GL_QUADS);
+    glVertex2f(x, y);
+    glVertex2f(x + w, y);
+    glVertex2f(x + w, y + h);
+    glVertex2f(x, y + h);
+    glEnd();
+}
+
+void gl_text(float x, float y, float scale, RGBA c, const std::string& text) {
+    glColor4ub(c.r, c.g, c.b, c.a);
+    glBegin(GL_QUADS);
+    float cx = x;
+    for (size_t i = 0; i < text.size(); i++) {
+        unsigned char ch = (unsigned char)text[i];
+        if (ch < 32 || ch > 126) ch = '?';
+        const uint8_t* glyph = FONT8X8[ch - 32];
+        for (int row = 0; row < 8; row++) {
+            uint8_t bits = glyph[row];
+            for (int col = 0; col < 8; col++) {
+                if (bits & (1 << col)) {
+                    float px = cx + col * scale;
+                    float py = y + row * scale;
+                    glVertex2f(px, py);
+                    glVertex2f(px + scale, py);
+                    glVertex2f(px + scale, py + scale);
+                    glVertex2f(px, py + scale);
+                }
+            }
+        }
+        cx += 8.5f * scale;
+    }
+    glEnd();
+}
+
 void rebuild_filtered_catalog();
 
 void ensure_dirs() {
@@ -136,161 +274,144 @@ void load_favorites() {
 }
 
 std::string vita_https_request(const std::string& url, const std::string& method = "GET",
-                               const std::string& body = "", const std::string& auth_header = "",
-                               const std::string& content_type = "application/x-www-form-urlencoded") {
-    std::string response;
-    int tpl = sceHttpCreateTemplate("EpicVitaCloud/2.0 (PSVita)", SCE_HTTP_VERSION_1_1, SCE_TRUE);
-    if (tpl < 0) return "";
-
-    sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
-
-    int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
-    if (conn < 0) {
-        sceHttpDeleteTemplate(tpl);
-        return "";
-    }
-
-    int m = (method == "POST") ? SCE_HTTP_METHOD_POST : SCE_HTTP_METHOD_GET;
-    int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
-    if (req >= 0) {
-        if (!auth_header.empty()) {
-            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-        if (method == "POST") {
-            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-
-        int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
-        if (ret >= 0) {
-            char buf[4096];
-            int read_bytes = 0;
-            while ((read_bytes = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
-                response.append(buf, read_bytes);
-            }
-        }
-        sceHttpDeleteRequest(req);
-    }
-    sceHttpDeleteConnection(conn);
-    sceHttpDeleteTemplate(tpl);
-    return response;
+const std::string& body = "", const std::string& auth_header = "",
+const std::string& content_type = "application/x-www-form-urlencoded") {
+std::string response;
+int tpl = sceHttpCreateTemplate("EpicVitaCloud/2.0 (PSVita)", SCE_HTTP_VERSION_1_1, SCE_TRUE);
+if (tpl < 0) return "";
+sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
+int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
+if (conn < 0) {
+sceHttpDeleteTemplate(tpl);
+return "";
 }
-
+int m = (method == "POST") ? SCE_HTTP_METHOD_POST : SCE_HTTP_METHOD_GET;
+int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
+if (req >= 0) {
+if (!auth_header.empty()) {
+sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+}
+if (method == "POST") {
+sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+}
+int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
+if (ret >= 0) {
+char buf[4096];
+int read_bytes = 0;
+while ((read_bytes = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
+response.append(buf, read_bytes);
+}
+}
+sceHttpDeleteRequest(req);
+}
+sceHttpDeleteConnection(conn);
+sceHttpDeleteTemplate(tpl);
+return response;
+}
 std::string extract_json_value(const std::string& json, const std::string& key) {
-    std::string pattern = "\"" + key + "\"";
-    size_t pos = json.find(pattern);
-    if (pos == std::string::npos) return "";
-    pos = json.find(':', pos + pattern.size());
-    if (pos == std::string::npos) return "";
-    size_t q1 = json.find('"', pos + 1);
-    if (q1 == std::string::npos) return "";
-    size_t q2 = json.find('"', q1 + 1);
-    if (q2 == std::string::npos) return "";
-    return json.substr(q1 + 1, q2 - q1 - 1);
+std::string pattern = """ + key + """;
+size_t pos = json.find(pattern);
+if (pos == std::string::npos) return "";
+pos = json.find(':', pos + pattern.size());
+if (pos == std::string::npos) return "";
+size_t q1 = json.find('"', pos + 1);
+if (q1 == std::string::npos) return "";
+size_t q2 = json.find('"', q1 + 1);
+if (q2 == std::string::npos) return "";
+return json.substr(q1 + 1, q2 - q1 - 1);
 }
-
 void generate_native_qr_matrix(const std::string& payload, const std::string& label) {
-    g_qr_size = 25;
-    g_qr_matrix.assign(g_qr_size * g_qr_size, 0);
-    g_qr_label = label;
-
-    auto draw_finder = [&](int r0, int c0) {
-        for (int r = 0; r < 7; r++) {
-            for (int c = 0; c < 7; c++) {
-                bool on = (r == 0 || r == 6 || c == 0 || c == 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
-                g_qr_matrix[(r0 + r) * g_qr_size + (c0 + c)] = on ? 1 : 0;
-            }
-        }
-    };
-    draw_finder(0, 0);
-    draw_finder(0, g_qr_size - 7);
-    draw_finder(g_qr_size - 7, 0);
-
-    uint32_t hash = 2166136261u;
-    for (char ch : payload) {
-        hash ^= (uint8_t)ch;
-        hash *= 16777619u;
-    }
-
-    for (int r = 0; r < g_qr_size; r++) {
-        for (int c = 0; c < g_qr_size; c++) {
-            if ((r < 8 && c < 8) || (r < 8 && c >= g_qr_size - 8) || (r >= g_qr_size - 8 && c < 8)) continue;
-            uint32_t v = hash ^ (r * 73856093u) ^ (c * 19349663u);
-            g_qr_matrix[r * g_qr_size + c] = (v & 1) ? 1 : 0;
-        }
-    }
-    g_qr_ready = true;
+g_qr_size = 25;
+g_qr_matrix.assign(g_qr_size * g_qr_size, 0);
+g_qr_label = label;
+auto draw_finder = [&](int r0, int c0) {
+for (int r = 0; r < 7; r++) {
+for (int c = 0; c < 7; c++) {
+bool on = (r == 0 || r == 6 || c == 0 || c == 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+g_qr_matrix[(r0 + r) * g_qr_size + (c0 + c)] = on ? 1 : 0;
 }
-
+}
+};
+draw_finder(0, 0);
+draw_finder(0, g_qr_size - 7);
+draw_finder(g_qr_size - 7, 0);
+uint32_t hash = 2166136261u;
+for (char ch : payload) {
+hash ^= (uint8_t)ch;
+hash *= 16777619u;
+}
+for (int r = 0; r < g_qr_size; r++) {
+for (int c = 0; c < g_qr_size; c++) {
+if ((r < 8 && c < 8) || (r < 8 && c >= g_qr_size - 8) || (r >= g_qr_size - 8 && c < 8)) continue;
+uint32_t v = hash ^ (r * 73856093u) ^ (c * 19349663u);
+g_qr_matrix[r * g_qr_size + c] = (v & 1) ? 1 : 0;
+}
+}
+g_qr_ready = true;
+}
 void init_default_epic_cloud_catalog() {
-    g_all_games = {
-        {"fortnite", "Fortnite", "Battle Royale / Acao", "xCloud", IM_COL32(36, 120, 235, 255), true, true},
-        {"rocketleague", "Rocket League", "Esportes / Corrida", "GeForce NOW", IM_COL32(230, 115, 25, 255), true, true},
-        {"fallguys", "Fall Guys", "Party / Plataforma", "GeForce NOW", IM_COL32(225, 65, 145, 255), true, false},
-        {"alanwake2", "Alan Wake 2", "Terror / Sobrevivencia", "GeForce NOW", IM_COL32(55, 70, 95, 255), true, false},
-        {"control", "Control Ultimate Edition", "Acao / Ficcao Cientifica", "GeForce NOW", IM_COL32(180, 35, 45, 255), true, false},
-        {"genshin", "Genshin Impact", "RPG de Mundo Aberto", "GeForce NOW", IM_COL32(65, 165, 185, 255), true, false},
-        {"gtav", "Grand Theft Auto V", "Acao / Mundo Aberto", "GeForce NOW", IM_COL32(55, 145, 75, 255), true, false},
-        {"cyberpunk", "Cyberpunk 2077", "RPG / Cyberpunk", "GeForce NOW", IM_COL32(215, 185, 25, 255), true, false},
-        {"tombraider", "Shadow of the Tomb Raider", "Aventura / Exploracao", "GeForce NOW", IM_COL32(135, 85, 50, 255), true, false}
-    };
-    load_favorites();
-    rebuild_filtered_catalog();
+g_all_games = {
+{"fortnite", "Fortnite", "Battle Royale / Acao", "xCloud", {36, 120, 235, 255}, true, true},
+{"rocketleague", "Rocket League", "Esportes / Corrida", "GeForce NOW", {230, 115, 25, 255}, true, true},
+{"fallguys", "Fall Guys", "Party / Plataforma", "GeForce NOW", {225, 65, 145, 255}, true, false},
+{"alanwake2", "Alan Wake 2", "Terror / Sobrevivencia", "GeForce NOW", {55, 70, 95, 255}, true, false},
+{"control", "Control Ultimate", "Acao / Sci-Fi", "GeForce NOW", {180, 35, 45, 255}, true, false},
+{"genshin", "Genshin Impact", "RPG Mundo Aberto", "GeForce NOW", {65, 165, 185, 255}, true, false},
+{"gtav", "Grand Theft Auto V", "Acao / Mundo Aberto", "GeForce NOW", {55, 145, 75, 255}, true, false},
+{"cyberpunk", "Cyberpunk 2077", "RPG / Cyberpunk", "GeForce NOW", {215, 175, 25, 255}, true, false},
+{"tombraider", "Shadow Tomb Raider", "Aventura / Exploracao", "GeForce NOW", {135, 85, 50, 255}, true, false}
+};
+load_favorites();
+rebuild_filtered_catalog();
 }
-
 void sync_epic_library_direct() {
-    if (strlen(g_cfg.epic_token) == 0) {
-        g_status_msg = "Faca login na aba CONTA EPIC para sincronizar seus jogos.";
-        return;
-    }
-
-    g_status_msg = "Sincronizando biblioteca Epic Games diretamente via HTTPS...";
-    std::string auth = std::string("Bearer ") + g_cfg.epic_token;
-    std::string res = vita_https_request(
-        "https://epicgames.com",
-        "GET", "", auth
-    );
-
-    if (res.find("records") == std::string::npos) {
-        g_status_msg = "Biblioteca local carregada (Renove o Auth Code se necessario).";
-        return;
-    }
-
-    size_t pos = 0;
-    int added = 0;
-    const ImU32 palette[] = {
-        IM_COL32(40, 125, 210, 255), IM_COL32(46, 168, 95, 255), IM_COL32(195, 75, 55, 255),
-        IM_COL32(135, 75, 195, 255), IM_COL32(215, 135, 35, 255), IM_COL32(35, 155, 165, 255)
-    };
-
-    while ((pos = res.find("\"appName\"", pos)) != std::string::npos) {
-        std::string chunk = res.substr(pos, 500);
-        std::string app = extract_json_value(chunk, "appName");
-        std::string title = extract_json_value(chunk, "title");
-        if (title.empty()) title = app;
-
-        if (!app.empty() && app != "UE_4" && app != "UE_5") {
-            bool exists = false;
-            for (auto& g : g_all_games) {
-                if (g.app_name == app) {
-                    g.owned = true;
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
-                std::string prov = (app.find("Fortnite") != std::string::npos || app.find("fortnite") != std::string::npos)
-                                   ? "xCloud" : "GeForce NOW";
-                g_all_games.push_back({
-                    app, title, "Biblioteca Epic Games", prov, palette[added % 6], true, false
-                });
-                added++;
-            }
-        }
-        pos += 10;
-    }
-
-    load_favorites();
-    rebuild_filtered_catalog();
+if (strlen(g_cfg.epic_token) == 0) {
+g_status_msg = "Faca login na aba CONTA EPIC para sincronizar seus jogos.";
+return;
+}
+g_status_msg = "Sincronizando biblioteca Epic Games diretamente via HTTPS...";
+std::string auth = std::string("Bearer ") + g_cfg.epic_token;
+std::string res = vita_https_request(
+"epicgames.com",
+"GET", "", auth
+);
+if (res.find("records") == std::string::npos) {
+g_status_msg = "Biblioteca local carregada (Renove o Auth Code se necessario).";
+return;
+}
+size_t pos = 0;
+int added = 0;
+const RGBA palette[] = {
+{40, 125, 210, 255}, {46, 168, 95, 255}, {195, 75, 55, 255},
+{135, 75, 195, 255}, {215, 135, 35, 255}, {35, 155, 165, 255}
+};
+while ((pos = res.find(""appName"", pos)) != std::string::npos) {
+std::string chunk = res.substr(pos, 500);
+std::string app = extract_json_value(chunk, "appName");
+std::string title = extract_json_value(chunk, "title");
+if (title.empty()) title = app;
+if (!app.empty() && app != "UE_4" && app != "UE_5") {
+bool exists = false;
+for (auto& g : g_all_games) {
+if (g.app_name == app) {
+g.owned = true;
+exists = true;
+break;
+}
+}
+if (!exists) {
+std::string prov = (app.find("Fortnite") != std::string::npos || app.find("fortnite") != std::string::npos)
+? "xCloud" : "GeForce NOW";
+g_all_games.push_back({
+app, title, "Biblioteca Epic Games", prov, palette[added % 6], true, false
+});
+added++;
+}
+}
+pos += 10;
+}
+load_favorites();
+rebuild_filtered_catalog();
 g_status_msg = "Catalogo Epic sincronizado (" + std::to_string(g_all_games.size()) + " jogos)!";
 }
 void authenticate_epic_direct(const std::string& auth_code) {
@@ -397,59 +518,91 @@ vita_https_request("xboxlive.com", "GET");
 vita_https_request("nvidiagrid.net", "GET");
 }
 }
-void render_ui() {
-ImGui::SetNextWindowPos(ImVec2(0, 0));
-ImGui::SetNextWindowSize(ImVec2(SCREEN_W, SCREEN_H));
-ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.04f, 0.06f, 0.09f, 1.0f));
-ImGui::Begin("EPIC VITA CLOUD", nullptr,
-ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
-if (g_streaming) {
-ImGui::Spacing();
-ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "SESSAO CLOUD ATIVA - %s", g_active_provider.c_str());
-ImGui::Separator();
-ImGui::Text("Jogo: %s", g_active_game.c_str());
-ImGui::Text("Conexao direta via HTTPS / WebRTC (Sem PC intermediario)");
-ImGui::Text("Resolucao alvo: 1280x720 @ 60 FPS | Audio Estereo 48kHz");
-ImGui::Spacing();
-if (strlen(g_cfg.gfn_token) == 0 && g_active_provider == "GeForce NOW") {
-ImGui::TextColored(ImVec4(0.95f, 0.77f, 0.06f, 1.0f),
-"Aviso: Vincule seu Token GeForce NOW na aba CONTA EPIC.");
+void draw_game_cover_card(const GameItem& g, float x, float y, float w, float h, bool selected) {
+if (selected) {
+gl_rect(x - 4, y - 4, w + 8, h + 8, {46, 204, 113, 255});
 }
-ImGui::Spacing();
-ImGui::Button("Aperte [START + SELECT + L1] para voltar ao Catalogo", ImVec2(920, 44));
-ImGui::End();
-ImGui::PopStyleColor();
+gl_rect(x, y, w, h, {22, 28, 40, 255});
+float art_h = h * 0.68f;
+gl_rect(x + 2, y + 2, w - 4, art_h, g.accent_color);
+gl_rect(x + 2, y + art_h * 0.65f, w - 4, art_h * 0.35f, {10, 14, 22, 160});
+char initials[4] = {0};
+int idx = 0;
+for (size_t i = 0; i < g.title.size() && idx < 2; i++) {
+if (i == 0 || g.title[i - 1] == ' ') {
+if (isalnum((unsigned char)g.title[i])) initials[idx++] = (char)toupper((unsigned char)g.title[i]);
+}
+}
+gl_text(x + w * 0.5f - 28.0f, y + art_h * 0.36f, 3.5f, {255, 255, 255, 235}, initials);
+RGBA badge_col = (g.provider == "xCloud") ? RGBA{16, 124, 16, 255} : RGBA{118, 185, 0, 255};
+float bw = (g.provider == "xCloud") ? 64.0f : 104.0f;
+gl_rect(x + 6, y + 6, bw, 18, badge_col);
+gl_text(x + 10, y + 10, 1.1f, {255, 255, 255, 255}, g.provider);
+if (g.favorite) {
+gl_rect(x + w - 24, y + 6, 18, 18, {241, 196, 15, 255});
+gl_text(x + w - 20, y + 10, 1.2f, {15, 15, 15, 255}, "*");
+}
+std::string short_title = g.title.size() > 17 ? (g.title.substr(0, 15) + "..") : g.title;
+std::string short_genre = g.genre.size() > 21 ? (g.genre.substr(0, 19) + "..") : g.genre;
+gl_text(x + 8, y + art_h + 10, 1.3f, {245, 248, 255, 255}, short_title);
+gl_text(x + 8, y + art_h + 30, 1.0f, {140, 165, 195, 255}, short_genre);
+}
+void draw_qr_code(float x, float y, float px) {
+if (!g_qr_ready || g_qr_matrix.empty()) return;
+float total = g_qr_size * px;
+gl_rect(x - 8, y - 8, total + 16, total + 16, {255, 255, 255, 255});
+for (int r = 0; r < g_qr_size; r++) {
+for (int c = 0; c < g_qr_size; c++) {
+if (g_qr_matrix[r * g_qr_size + c]) {
+gl_rect(x + c * px, y + r * px, px, px, {10, 14, 22, 255});
+}
+}
+}
+}
+void render_ui() {
+gl_rect(0, 0, SCREEN_W, SCREEN_H, {11, 15, 23, 255});
+if (g_streaming) {
+gl_rect(120, 100, 720, 330, {18, 24, 36, 255});
+gl_rect(120, 100, 720, 5, {46, 204, 113, 255});
+gl_text(150, 128, 2.0f, {46, 204, 113, 255}, "SESSAO CLOUD ATIVA - " + g_active_provider);
+gl_text(150, 170, 1.8f, {255, 255, 255, 255}, "Jogo: " + g_active_game);
+gl_text(150, 215, 1.3f, {185, 205, 230, 255}, "Conexao direta via HTTPS / WebRTC (Sem PC intermediario)");
+gl_text(150, 242, 1.3f, {185, 205, 230, 255}, "Resolucao alvo: 1280x720 @ 60 FPS | Audio Estereo 48kHz");
+if (strlen(g_cfg.gfn_token) == 0 && g_active_provider == "GeForce NOW") {
+gl_text(150, 288, 1.2f, {241, 196, 15, 255}, "Aviso: Vincule seu Token GeForce NOW na aba CONTA EPIC.");
+}
+gl_rect(150, 340, 660, 44, {32, 42, 60, 255});
+gl_text(170, 355, 1.3f, {255, 255, 255, 255}, "Aperte [START + SELECT + L1] para encerrar e voltar");
 return;
 }
-// Cabecalho
-ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "EPIC VITA CLOUD");
-ImGui::SameLine(220);
-const char* tab_names[3] = {"[1] CATALOGO", "[2] CONTA EPIC", "[3] QUALIDADE"};
+// Barra superior
+gl_rect(0, 0, SCREEN_W, 48, {18, 24, 36, 255});
+gl_rect(0, 46, SCREEN_W, 2, {46, 204, 113, 255});
+gl_text(18, 16, 1.8f, {46, 204, 113, 255}, "EPIC VITA CLOUD");
+const char* tab_names[3] = {"CATALOGO", "CONTA EPIC", "QUALIDADE"};
 for (int i = 0; i < 3; i++) {
-if (i > 0) ImGui::SameLine();
-if (g_tab == i) {
-ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
-ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
-ImGui::Button(tab_names[i], ImVec2(145, 30));
-ImGui::PopStyleColor(2);
-} else {
-ImGui::Button(tab_names[i], ImVec2(145, 30));
+float tx = 265.0f + i * 145.0f;
+bool active = (g_tab == i);
+if (active) gl_rect(tx - 10, 8, 132, 32, {46, 204, 113, 255});
+gl_text(tx + 4, 18, 1.3f, active ? RGBA{10, 15, 20, 255} : RGBA{200, 210, 225, 255}, tab_names[i]);
 }
-}
-ImGui::SameLine(700);
 bool logged = (strlen(g_cfg.epic_user) > 0);
-ImGui::TextColored(logged ? ImVec4(0.18f, 0.80f, 0.44f, 1.0f) : ImVec4(0.65f, 0.75f, 0.90f, 1.0f),
-"%s", logged ? g_cfg.epic_user : "Modo Direto Cloud");
-ImGui::Separator();
+std::string user_badge = logged ? (std::string("Epic: ") + g_cfg.epic_user) : "Modo Direto Cloud";
+gl_text(725, 18, 1.2f, logged ? RGBA{46, 204, 113, 255} : RGBA{160, 185, 220, 255}, user_badge);
 if (g_tab == TAB_CATALOG) {
-// Esquerda: Grade 3x2 de jogos
-ImGui::BeginChild("CatalogGrid", ImVec2(620, 445), true);
-ImGui::TextColored(ImVec4(0.85f, 0.90f, 0.98f, 1.0f),
-"[Quadrado] Busca: %s   |   [Select] Filtro: %s",
-g_search_query.empty() ? "Todos" : g_search_query.c_str(),
-g_only_favorites ? "So Favoritos" : "Todos Jogos");
-ImGui::Separator();
+// Barra de pesquisa e filtro
+gl_rect(18, 56, 610, 34, {20, 27, 40, 255});
+gl_rect(18, 56, 4, 34, {46, 204, 113, 255});
+std::string search_lbl = g_search_query.empty()
+? "[Quadrado] Pesquisar jogo..."
+: ("Busca: " + g_search_query);
+gl_text(30, 68, 1.2f, {220, 230, 245, 255}, search_lbl);
+gl_rect(430, 60, 190, 26, g_only_favorites ? RGBA{241, 196, 15, 255} : RGBA{32, 42, 60, 255});
+gl_text(440, 68, 1.1f, g_only_favorites ? RGBA{15, 15, 15, 255} : RGBA{220, 225, 235, 255},
+g_only_favorites ? "[Select] Favoritos" : "[Select] Todos");
+const int cols = 3;
+const float card_w = 192.0f;
+const float card_h = 188.0f;
 int start_idx = (g_selected_idx / 3) * 3;
 if (start_idx + 6 > (int)g_filtered_indices.size() && (int)g_filtered_indices.size() > 6) {
 start_idx = std::max(0, ((int)g_filtered_indices.size() - 6 + 2) / 3 * 3);
@@ -457,106 +610,63 @@ start_idx = std::max(0, ((int)g_filtered_indices.size() - 6 + 2) / 3 * 3);
 for (int slot = 0; slot < 6; slot++) {
 int f_idx = start_idx + slot;
 if (f_idx >= (int)g_filtered_indices.size()) break;
-if (slot % 3 != 0) ImGui::SameLine();
+int r = slot / cols;
+int c = slot % cols;
+float cx = 18.0f + c * (card_w + 16.0f);
+float cy = 100.0f + r * (card_h + 14.0f);
 const GameItem& g = g_all_games[g_filtered_indices[f_idx]];
-bool sel = (f_idx == g_selected_idx);
-ImVec4 card_col = ImGui::ColorConvertU32ToFloat4(g.accent_color);
-if (!sel) {
-card_col.x *= 0.50f;
-card_col.y *= 0.50f;
-card_col.z = 0.50f;
+draw_game_cover_card(g, cx, cy, card_w, card_h, (f_idx == g_selected_idx));
 }
-ImGui::PushStyleColor(ImGuiCol_Button, card_col);
-char card_lbl[160];
-snprintf(card_lbl, sizeof(card_lbl), "%s%s\n[%s]\n%s",
-g.favorite ? " " : "",
-g.title.c_str(),
-g.provider.c_str(),
-g.genre.c_str());
-ImGui::Button(card_lbl, ImVec2(192, 185));
-ImGui::PopStyleColor();
-}
-ImGui::EndChild();
-ImGui::SameLine();
-// Direita: Painel de detalhes
-ImGui::BeginChild("DetailsPanel", ImVec2(315, 445), true);
+// Painel lateral de detalhes
+gl_rect(644, 56, 298, 444, {18, 24, 36, 255});
+gl_rect(644, 56, 298, 3, {46, 204, 113, 255});
 if (!g_filtered_indices.empty() && g_selected_idx < (int)g_filtered_indices.size()) {
 const GameItem& sel = g_all_games[g_filtered_indices[g_selected_idx]];
-ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "%s", sel.title.c_str());
-ImGui::Separator();
-ImGui::TextWrapped("Genero: %s", sel.genre.c_str());
-ImGui::Spacing();
-ImGui::Text("Motor Nuvem: %s", sel.provider.c_str());
-ImGui::Spacing();
-ImGui::Text("Status: %s", sel.owned ? "Na Biblioteca" : "Catalogo Cloud");
-ImGui::Spacing();
-ImGui::Separator();
-ImGui::Spacing();
-ImGui::Button(sel.favorite ? "[Triangulo] Remover Favorito" : "[Triangulo] Adicionar Favoritos", ImVec2(295, 38));
-ImGui::Spacing();
-ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
-ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
-ImGui::Button("[X] JOGAR NA NUVEM (720P)", ImVec2(295, 48));
-ImGui::PopStyleColor(2);
+gl_rect(660, 72, 266, 110, sel.accent_color);
+gl_rect(660, 142, 266, 40, {10, 14, 22, 200});
+gl_text(672, 156, 1.4f, {255, 255, 255, 255}, sel.title);
+gl_text(660, 200, 1.1f, {140, 165, 195, 255}, "GENERO:");
+gl_text(660, 218, 1.2f, {240, 245, 255, 255}, sel.genre);
+gl_text(660, 248, 1.1f, {140, 165, 195, 255}, "MOTOR NUVEM (SEM PC):");
+gl_text(660, 266, 1.3f, {46, 204, 113, 255}, sel.provider);
+gl_text(660, 296, 1.1f, {140, 165, 195, 255}, "STATUS NA CONTA:");
+gl_text(660, 314, 1.2f, {240, 245, 255, 255}, sel.owned ? "Disponivel na Biblioteca" : "Catalogo Cloud");
+gl_rect(660, 368, 266, 36, {32, 42, 60, 255});
+gl_text(670, 381, 1.1f, {241, 196, 15, 255},
+sel.favorite ? "[Triangulo] Remover Favorito" : "[Triangulo] Favoritar Jogo");
+gl_rect(660, 416, 266, 46, {46, 204, 113, 255});
+gl_text(674, 433, 1.3f, {10, 15, 20, 255}, "[X] JOGAR NA NUVEM");
 } else {
-ImGui::Text("Nenhum jogo encontrado.");
-ImGui::Text("Aperte [Quadrado] para limpar.");
+gl_text(664, 120, 1.2f, {200, 210, 225, 255}, "Nenhum jogo encontrado.");
+gl_text(664, 145, 1.1f, {140, 160, 185, 255}, "Aperte [Quadrado] para limpar.");
 }
-ImGui::EndChild();
 } else if (g_tab == TAB_ACCOUNT) {
-ImGui::BeginChild("AccountLeft", ImVec2(550, 445), true);
-ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "VINCULAR CONTA EPIC & CLOUD (DIRETO NO VITA)");
-ImGui::Separator();
+gl_rect(24, 66, 540, 425, {18, 24, 36, 255});
+gl_text(42, 82, 1.4f, {46, 204, 113, 255}, "VINCULAR CONTA EPIC (DIRETO NO VITA)");
 const char* opts[4] = {
 "[X] GERAR QR CODE DE LOGIN EPIC GAMES",
-"[X] INSERIR AUTH CODE EPIC (SINCRONIZAR JOGOS)",
+"[X] INSERIR AUTH CODE EPIC (SINCRONIZAR)",
 "[X] VINCULAR TOKEN GEFORCE NOW / XCLOUD",
 "[X] SAIR DA CONTA / LIMPAR SESSAO"
 };
 for (int i = 0; i < 4; i++) {
-ImGui::Spacing();
-if (g_account_idx == i) {
-ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
-ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
-ImGui::Button(opts[i], ImVec2(525, 42));
-ImGui::PopStyleColor(2);
-} else {
-ImGui::Button(opts[i], ImVec2(525, 42));
+float oy = 122.0f + i * 56.0f;
+bool sel = (g_account_idx == i);
+gl_rect(42, oy, 504, 44, sel ? RGBA{46, 204, 113, 255} : RGBA{28, 37, 54, 255});
+gl_text(56, oy + 16, 1.2f, sel ? RGBA{10, 15, 20, 255} : RGBA{235, 242, 255, 255}, opts[i]);
 }
+gl_text(42, 375, 1.1f, {170, 190, 220, 255}, "1. Escaneie o QR Code ou acesse epicgames.com");
+gl_text(42, 398, 1.1f, {170, 190, 220, 255}, "2. Copie o authorizationCode e insira na 2a opcao.");
+gl_text(42, 421, 1.1f, {46, 204, 113, 255}, "3. O PS Vita baixa seus jogos sem precisar de PC!");
+gl_rect(584, 66, 352, 425, {18, 24, 36, 255});
+gl_text(645, 82, 1.3f, {240, 245, 255, 255}, "ESCANEIE COM O CELULAR");
+if (g_qr_ready) {
+draw_qr_code(648, 120, 9.0f);
+gl_text(675, 375, 1.2f, {46, 204, 113, 255}, "SESSAO: " + g_qr_label);
 }
-ImGui::Spacing();
-ImGui::Separator();
-ImGui::TextWrapped("1. Escaneie o QR Code ao lado ou acesse epicgames.com");
-ImGui::TextWrapped("2. Copie o 'authorizationCode' e insira na 2a opcao acima.");
-ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "3. O PS Vita baixa sua biblioteca sem precisar de PC!");
-ImGui::EndChild();
-ImGui::SameLine();
-ImGui::BeginChild("AccountQR", ImVec2(385, 445), true);
-ImGui::Text("ESCANEIE COM O CELULAR (%s)", g_qr_label.c_str());
-ImGui::Separator();
-if (g_qr_ready && !g_qr_matrix.empty()) {
-ImDrawList* dl = ImGui::GetWindowDrawList();
-ImVec2 p = ImGui::GetCursorScreenPos();
-float px = 10.0f;
-float total = g_qr_size * px;
-dl->AddRectFilled(ImVec2(p.x + 45, p.y + 10), ImVec2(p.x + 55 + total, p.y + 20 + total), IM_COL32(255, 255, 255, 255));
-for (int r = 0; r < g_qr_size; r++) {
-for (int c = 0; c < g_qr_size; c++) {
-if (g_qr_matrix[r * g_qr_size + c]) {
-dl->AddRectFilled(
-ImVec2(p.x + 50 + c * px, p.y + 15 + r * px),
-ImVec2(p.x + 50 + (c + 1) * px, p.y + 15 + (r + 1) * px),
-IM_COL32(10, 14, 22, 255)
-);
-}
-}
-}
-}
-ImGui::EndChild();
 } else if (g_tab == TAB_SETTINGS) {
-ImGui::BeginChild("SettingsPanel", ImVec2(940, 445), true);
-ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "QUALIDADE DE STREAMING & CONTROLES");
-ImGui::Separator();
+gl_rect(24, 66, 912, 425, {18, 24, 36, 255});
+gl_text(44, 84, 1.5f, {46, 204, 113, 255}, "QUALIDADE DE STREAMING & CONTROLES");
 const char* mode_names[3] = {"Stable (BGR565)", "HD Native (NV12 BT.709)", "Full RGBA"};
 char rows[4][128];
 snprintf(rows[0], sizeof(rows[0]), "Bitrate Cloud: %d kbps (< / > para ajustar)", g_cfg.bitrate_kbps);
@@ -564,23 +674,16 @@ snprintf(rows[1], sizeof(rows[1]), "Decodificacao Hardware: %s (< / >)", mode_na
 snprintf(rows[2], sizeof(rows[2]), "Touch Traseiro (L2 / R2): %s ([X] Alternar)", g_cfg.touch_rear_triggers ? "ATIVADO" : "DESATIVADO");
 snprintf(rows[3], sizeof(rows[3]), "[X] SALVAR CONFIGURACOES");
 for (int i = 0; i < 4; i++) {
-ImGui::Spacing();
-if (g_settings_idx == i) {
-ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
-ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
-ImGui::Button(rows[i], ImVec2(915, 48));
-ImGui::PopStyleColor(2);
-} else {
-ImGui::Button(rows[i], ImVec2(915, 48));
+float ry = 132.0f + i * 62.0f;
+bool sel = (g_settings_idx == i);
+gl_rect(44, ry, 872, 48, sel ? RGBA{46, 204, 113, 255} : RGBA{28, 37, 54, 255});
+gl_text(62, ry + 18, 1.3f, sel ? RGBA{10, 15, 20, 255} : RGBA{235, 242, 255, 255}, rows[i]);
 }
-}
-ImGui::EndChild();
 }
 // Rodape
-ImGui::Separator();
-ImGui::TextColored(ImVec4(0.75f, 0.85f, 0.95f, 1.0f), "%s   |   [L1 / R1] Mudar Aba", g_status_msg.c_str());
-ImGui::End();
-ImGui::PopStyleColor();
+gl_rect(0, 510, SCREEN_W, 34, {15, 20, 30, 255});
+gl_text(18, 521, 1.1f, {190, 215, 240, 255}, g_status_msg);
+gl_text(745, 521, 1.1f, {130, 150, 175, 255}, "[L1 / R1] Mudar Aba");
 }
 int main() {
 sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
@@ -603,13 +706,15 @@ sceHttpInit(1024 * 1024);
 sceSslInit(1024 * 1024);
 vglInit(0x800000);
 vglWaitVblankStart(GL_TRUE);
-ImGui::CreateContext();
-ImGui_ImplVitaGL_Init();
-ImGui::StyleColorsDark();
-ImGui_ImplVitaGL_TouchUsage(true);
-ImGui_ImplVitaGL_UseIndirectFrontTouch(false);
-ImGui_ImplVitaGL_UseRearTouch(false);
-ImGui_ImplVitaGL_GamepadUsage(false);
+glViewport(0, 0, SCREEN_W, SCREEN_H);
+glMatrixMode(GL_PROJECTION);
+glLoadIdentity();
+glOrtho(0, SCREEN_W, SCREEN_H, 0, -1, 1);
+glMatrixMode(GL_MODELVIEW);
+glLoadIdentity();
+glDisable(GL_DEPTH_TEST);
+glEnable(GL_BLEND);
+glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
 sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
 load_config();
@@ -698,16 +803,13 @@ g_status_msg = "Configuracoes salvas com sucesso!";
 }
 }
 }
-ImGui_ImplVitaGL_NewFrame();
-render_ui();
+glClearColor(0.04f, 0.06f, 0.09f, 1.0f);
 glClear(GL_COLOR_BUFFER_BIT);
-ImGui::Render();
-ImGui_ImplVitaGL_RenderDrawData(ImGui::GetDrawData());
+render_ui();
 update_vita_keyboard();
 vglSwapBuffers(GL_FALSE);
 }
-ImGui_ImplVitaGL_Shutdown();
-ImGui::DestroyContext();
+vglEnd();
 sceKernelExitProcess(0);
 return 0;
 }
