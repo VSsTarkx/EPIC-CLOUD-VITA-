@@ -397,116 +397,59 @@ vita_https_request("xboxlive.com", "GET");
 vita_https_request("nvidiagrid.net", "GET");
 }
 }
-void draw_game_cover_card(ImDrawList* dl, const GameItem& g, float x, float y, float w, float h, bool selected) {
-if (selected) {
-dl->AddRectFilled(ImVec2(x - 4, y - 4), ImVec2(x + w + 4, y + h + 4), IM_COL32(46, 204, 113, 255), 8.0f);
-}
-dl->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), IM_COL32(22, 28, 40, 255), 6.0f);
-float art_h = h * 0.70f;
-dl->AddRectFilled(ImVec2(x + 2, y + 2), ImVec2(x + w - 2, y + art_h), g.accent_color, 5.0f);
-dl->AddRectFilledMultiColor(
-ImVec2(x + 2, y + art_h * 0.45f), ImVec2(x + w - 2, y + art_h),
-IM_COL32(10, 14, 22, 0), IM_COL32(10, 14, 22, 0),
-IM_COL32(10, 14, 22, 200), IM_COL32(10, 14, 22, 200)
-);
-char initials[4] = {0};
-int idx = 0;
-for (size_t i = 0; i < g.title.size() && idx < 2; i++) {
-if (i == 0 || g.title[i - 1] == ' ') {
-if (isalnum((unsigned char)g.title[i])) initials[idx++] = (char)toupper((unsigned char)g.title[i]);
-}
-}
-dl->AddText(ImGui::GetFont(), 32.0f, ImVec2(x + w * 0.5f - 18.0f, y + art_h * 0.35f), IM_COL32(255, 255, 255, 230), initials);
-ImU32 badge_col = (g.provider == "xCloud") ? IM_COL32(16, 124, 16, 240) : IM_COL32(118, 185, 0, 240);
-float bw = (g.provider == "xCloud") ? 58.0f : 92.0f;
-dl->AddRectFilled(ImVec2(x + 6, y + 6), ImVec2(x + 6 + bw, y + 24), badge_col, 4.0f);
-dl->AddText(ImVec2(x + 11, y + 8), IM_COL32(255, 255, 255, 255), g.provider.c_str());
-if (g.favorite) {
-dl->AddRectFilled(ImVec2(x + w - 26, y + 6), ImVec2(x + w - 6, y + 24), IM_COL32(241, 196, 15, 255), 4.0f);
-dl->AddText(ImVec2(x + w - 20, y + 8), IM_COL32(15, 15, 15, 255), "*");
-}
-std::string short_title = g.title.size() > 21 ? (g.title.substr(0, 19) + "..") : g.title;
-std::string short_genre = g.genre.size() > 24 ? (g.genre.substr(0, 22) + "..") : g.genre;
-dl->AddText(ImVec2(x + 8, y + art_h + 6), IM_COL32(245, 248, 255, 255), short_title.c_str());
-dl->AddText(ImVec2(x + 8, y + art_h + 25), IM_COL32(140, 165, 195, 255), short_genre.c_str());
-}
-void draw_qr_code(ImDrawList* dl, float x, float y, float pixel_size) {
-if (!g_qr_ready || g_qr_matrix.empty()) return;
-float total = g_qr_size * pixel_size;
-dl->AddRectFilled(ImVec2(x - 8, y - 8), ImVec2(x + total + 8, y + total + 8), IM_COL32(255, 255, 255, 255), 6.0f);
-for (int r = 0; r < g_qr_size; r++) {
-for (int c = 0; c < g_qr_size; c++) {
-if (g_qr_matrix[r * g_qr_size + c]) {
-dl->AddRectFilled(
-ImVec2(x + c * pixel_size, y + r * pixel_size),
-ImVec2(x + (c + 1) * pixel_size, y + (r + 1) * pixel_size),
-IM_COL32(10, 14, 22, 255)
-);
-}
-}
-}
-}
 void render_ui() {
 ImGui::SetNextWindowPos(ImVec2(0, 0));
 ImGui::SetNextWindowSize(ImVec2(SCREEN_W, SCREEN_H));
-ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-ImGui::Begin("EpicVitaCloudRoot", nullptr,
+ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.04f, 0.06f, 0.09f, 1.0f));
+ImGui::Begin("EPIC VITA CLOUD", nullptr,
 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-ImGuiWindowFlags_NoSavedSettings);
-ImDrawList* dl = ImGui::GetWindowDrawList();
-// Fundo estilo GreenVita / Epic Cloud
-dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(11, 15, 23, 255));
+ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse);
 if (g_streaming) {
-dl->AddRectFilled(ImVec2(140, 110), ImVec2(820, 420), IM_COL32(18, 24, 36, 255), 8.0f);
-dl->AddRectFilled(ImVec2(140, 110), ImVec2(820, 115), IM_COL32(46, 204, 113, 255));
-dl->AddText(ImGui::GetFont(), 22.0f, ImVec2(170, 135), IM_COL32(46, 204, 113, 255),
-("SESSAO CLOUD ATIVA - " + g_active_provider).c_str());
-dl->AddText(ImGui::GetFont(), 19.0f, ImVec2(170, 175), IM_COL32(255, 255, 255, 255),
-("Jogo: " + g_active_game).c_str());
-dl->AddText(ImVec2(170, 220), IM_COL32(185, 205, 230, 255), "Conexao direta via HTTPS / WebRTC (Sem PC intermediario)");
-dl->AddText(ImVec2(170, 248), IM_COL32(185, 205, 230, 255), "Resolucao alvo: 1280x720 @ 60 FPS | Audio Estereo 48kHz");
+ImGui::Spacing();
+ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "SESSAO CLOUD ATIVA - %s", g_active_provider.c_str());
+ImGui::Separator();
+ImGui::Text("Jogo: %s", g_active_game.c_str());
+ImGui::Text("Conexao direta via HTTPS / WebRTC (Sem PC intermediario)");
+ImGui::Text("Resolucao alvo: 1280x720 @ 60 FPS | Audio Estereo 48kHz");
+ImGui::Spacing();
 if (strlen(g_cfg.gfn_token) == 0 && g_active_provider == "GeForce NOW") {
-dl->AddText(ImVec2(170, 295), IM_COL32(241, 196, 15, 255),
-"Aviso: Vincule seu Token GeForce NOW na aba CONTA EPIC para iniciar a fila.");
+ImGui::TextColored(ImVec4(0.95f, 0.77f, 0.06f, 1.0f),
+"Aviso: Vincule seu Token GeForce NOW na aba CONTA EPIC.");
 }
-dl->AddRectFilled(ImVec2(170, 345), ImVec2(790, 388), IM_COL32(32, 42, 60, 255), 6.0f);
-dl->AddText(ImVec2(190, 359), IM_COL32(255, 255, 255, 255),
-"Aperte [START + SELECT + L1] para encerrar e voltar ao Catalogo");
+ImGui::Spacing();
+ImGui::Button("Aperte [START + SELECT + L1] para voltar ao Catalogo", ImVec2(920, 44));
 ImGui::End();
-ImGui::PopStyleVar(2);
+ImGui::PopStyleColor();
 return;
 }
-// Barra superior
-dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, 48), IM_COL32(18, 24, 36, 255));
-dl->AddRectFilled(ImVec2(0, 46), ImVec2(SCREEN_W, 48), IM_COL32(46, 204, 113, 255));
-dl->AddText(ImGui::GetFont(), 20.0f, ImVec2(18, 14), IM_COL32(46, 204, 113, 255), "EPIC VITA CLOUD");
-const char* tab_names[3] = {"CATALOGO", "CONTA EPIC", "QUALIDADE"};
+// Cabecalho
+ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "EPIC VITA CLOUD");
+ImGui::SameLine(220);
+const char* tab_names[3] = {"[1] CATALOGO", "[2] CONTA EPIC", "[3] QUALIDADE"};
 for (int i = 0; i < 3; i++) {
-float tx = 240.0f + i * 145.0f;
-bool active = (g_tab == i);
-if (active) dl->AddRectFilled(ImVec2(tx - 10, 8), ImVec2(tx + 122, 40), IM_COL32(46, 204, 113, 255), 5.0f);
-dl->AddText(ImVec2(tx + 4, 16), active ? IM_COL32(10, 15, 20, 255) : IM_COL32(200, 210, 225, 255), tab_names[i]);
+if (i > 0) ImGui::SameLine();
+if (g_tab == i) {
+ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
+ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
+ImGui::Button(tab_names[i], ImVec2(145, 30));
+ImGui::PopStyleColor(2);
+} else {
+ImGui::Button(tab_names[i], ImVec2(145, 30));
 }
+}
+ImGui::SameLine(700);
 bool logged = (strlen(g_cfg.epic_user) > 0);
-std::string user_badge = logged ? (std::string("Epic: ") + g_cfg.epic_user) : "Modo Direto Cloud";
-dl->AddText(ImVec2(710, 16), logged ? IM_COL32(46, 204, 113, 255) : IM_COL32(160, 185, 220, 255), user_badge.c_str());
+ImGui::TextColored(logged ? ImVec4(0.18f, 0.80f, 0.44f, 1.0f) : ImVec4(0.65f, 0.75f, 0.90f, 1.0f),
+"%s", logged ? g_cfg.epic_user : "Modo Direto Cloud");
+ImGui::Separator();
 if (g_tab == TAB_CATALOG) {
-// Barra de pesquisa e filtro
-dl->AddRectFilled(ImVec2(18, 56), ImVec2(628, 90), IM_COL32(20, 27, 40, 255), 5.0f);
-dl->AddRectFilled(ImVec2(18, 56), ImVec2(22, 90), IM_COL32(46, 204, 113, 255));
-std::string search_lbl = g_search_query.empty()
-? "[Quadrado] Pesquisar jogo pelo nome..."
-: ("Busca: " + g_search_query + " ([Quadrado] Editar)");
-dl->AddText(ImVec2(30, 65), IM_COL32(220, 230, 245, 255), search_lbl.c_str());
-dl->AddRectFilled(ImVec2(445, 60), ImVec2(620, 86),
-g_only_favorites ? IM_COL32(241, 196, 15, 255) : IM_COL32(32, 42, 60, 255), 4.0f);
-dl->AddText(ImVec2(455, 65), g_only_favorites ? IM_COL32(15, 15, 15, 255) : IM_COL32(220, 225, 235, 255),
-g_only_favorites ? "[Select] So Favoritos" : "[Select] Todos Jogos");
-const int cols = 3;
-const float card_w = 192.0f;
-const float card_h = 188.0f;
+// Esquerda: Grade 3x2 de jogos
+ImGui::BeginChild("CatalogGrid", ImVec2(620, 445), true);
+ImGui::TextColored(ImVec4(0.85f, 0.90f, 0.98f, 1.0f),
+"[Quadrado] Busca: %s   |   [Select] Filtro: %s",
+g_search_query.empty() ? "Todos" : g_search_query.c_str(),
+g_only_favorites ? "So Favoritos" : "Todos Jogos");
+ImGui::Separator();
 int start_idx = (g_selected_idx / 3) * 3;
 if (start_idx + 6 > (int)g_filtered_indices.size() && (int)g_filtered_indices.size() > 6) {
 start_idx = std::max(0, ((int)g_filtered_indices.size() - 6 + 2) / 3 * 3);
@@ -514,41 +457,56 @@ start_idx = std::max(0, ((int)g_filtered_indices.size() - 6 + 2) / 3 * 3);
 for (int slot = 0; slot < 6; slot++) {
 int f_idx = start_idx + slot;
 if (f_idx >= (int)g_filtered_indices.size()) break;
-int r = slot / cols;
-int c = slot % cols;
-float cx = 18.0f + c * (card_w + 16.0f);
-float cy = 100.0f + r * (card_h + 14.0f);
+if (slot % 3 != 0) ImGui::SameLine();
 const GameItem& g = g_all_games[g_filtered_indices[f_idx]];
-draw_game_cover_card(dl, g, cx, cy, card_w, card_h, (f_idx == g_selected_idx));
+bool sel = (f_idx == g_selected_idx);
+ImVec4 card_col = ImGui::ColorConvertU32ToFloat4(g.accent_color);
+if (!sel) {
+card_col.x *= 0.55f;
+card_col.y *= 0.55f;
+card_col.z = 0.55f;
 }
-// Painel lateral de detalhes
-dl->AddRectFilled(ImVec2(644, 56), ImVec2(942, 500), IM_COL32(18, 24, 36, 255), 6.0f);
-dl->AddRectFilled(ImVec2(644, 56), ImVec2(942, 59), IM_COL32(46, 204, 113, 255));
+ImGui::PushStyleColor(ImGuiCol_Button, card_col);
+char card_lbl[160];
+snprintf(card_lbl, sizeof(card_lbl), "%s%s\n[%s]\n%s",
+g.favorite ? " " : "",
+g.title.c_str(),
+g.provider.c_str(),
+g.genre.c_str());
+ImGui::Button(card_lbl, ImVec2(192, 185));
+ImGui::PopStyleColor();
+}
+ImGui::EndChild();
+ImGui::SameLine();
+// Direita: Painel de detalhes
+ImGui::BeginChild("DetailsPanel", ImVec2(315, 445), true);
 if (!g_filtered_indices.empty() && g_selected_idx < (int)g_filtered_indices.size()) {
 const GameItem& sel = g_all_games[g_filtered_indices[g_selected_idx]];
-dl->AddRectFilled(ImVec2(660, 72), ImVec2(926, 185), sel.accent_color, 6.0f);
-dl->AddRectFilled(ImVec2(660, 142), ImVec2(926, 185), IM_COL32(10, 14, 22, 195));
-dl->AddText(ImGui::GetFont(), 17.0f, ImVec2(672, 155), IM_COL32(255, 255, 255, 255), sel.title.c_str());
-dl->AddText(ImVec2(660, 200), IM_COL32(140, 165, 195, 255), "GENERO:");
-dl->AddText(ImVec2(660, 218), IM_COL32(240, 245, 255, 255), sel.genre.c_str());
-dl->AddText(ImVec2(660, 248), IM_COL32(140, 165, 195, 255), "MOTOR NUVEM (SEM PC):");
-dl->AddText(ImVec2(660, 266), IM_COL32(46, 204, 113, 255), sel.provider.c_str());
-dl->AddText(ImVec2(660, 296), IM_COL32(140, 165, 195, 255), "STATUS NA CONTA:");
-dl->AddText(ImVec2(660, 314), IM_COL32(240, 245, 255, 255),
-sel.owned ? "Disponivel na Biblioteca" : "Catalogo Cloud");
-dl->AddRectFilled(ImVec2(660, 368), ImVec2(926, 404), IM_COL32(32, 42, 60, 255), 5.0f);
-dl->AddText(ImVec2(672, 378), IM_COL32(241, 196, 15, 255),
-sel.favorite ? "[Triangulo] Remover Favorito" : "[Triangulo] Adicionar Favoritos");
-dl->AddRectFilled(ImVec2(660, 416), ImVec2(926, 462), IM_COL32(46, 204, 113, 255), 6.0f);
-dl->AddText(ImGui::GetFont(), 17.0f, ImVec2(676, 430), IM_COL32(10, 15, 20, 255), "[X] JOGAR NA NUVEM (720P)");
+ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "%s", sel.title.c_str());
+ImGui::Separator();
+ImGui::TextWrapped("Genero: %s", sel.genre.c_str());
+ImGui::Spacing();
+ImGui::Text("Motor Nuvem: %s", sel.provider.c_str());
+ImGui::Spacing();
+ImGui::Text("Status: %s", sel.owned ? "Na Biblioteca" : "Catalogo Cloud");
+ImGui::Spacing();
+ImGui::Separator();
+ImGui::Spacing();
+ImGui::Button(sel.favorite ? "[Triangulo] Remover Favorito" : "[Triangulo] Adicionar Favoritos", ImVec2(295, 38));
+ImGui::Spacing();
+ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
+ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
+ImGui::Button("[X] JOGAR NA NUVEM (720P)", ImVec2(295, 48));
+ImGui::PopStyleColor(2);
 } else {
-dl->AddText(ImVec2(664, 120), IM_COL32(200, 210, 225, 255), "Nenhum jogo encontrado.");
-dl->AddText(ImVec2(664, 145), IM_COL32(140, 160, 185, 255), "Aperte [Quadrado] para limpar.");
+ImGui::Text("Nenhum jogo encontrado.");
+ImGui::Text("Aperte [Quadrado] para limpar.");
 }
+ImGui::EndChild();
 } else if (g_tab == TAB_ACCOUNT) {
-dl->AddRectFilled(ImVec2(24, 66), ImVec2(564, 491), IM_COL32(18, 24, 36, 255), 6.0f);
-dl->AddText(ImGui::GetFont(), 17.0f, ImVec2(42, 82), IM_COL32(46, 204, 113, 255),
-"VINCULAR CONTA EPIC & CLOUD (DIRETO NO VITA)");
+ImGui::BeginChild("AccountLeft", ImVec2(550, 445), true);
+ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "VINCULAR CONTA EPIC & CLOUD (DIRETO NO VITA)");
+ImGui::Separator();
 const char* opts[4] = {
 "[X] GERAR QR CODE DE LOGIN EPIC GAMES",
 "[X] INSERIR AUTH CODE EPIC (SINCRONIZAR JOGOS)",
@@ -556,25 +514,49 @@ const char* opts[4] = {
 "[X] SAIR DA CONTA / LIMPAR SESSAO"
 };
 for (int i = 0; i < 4; i++) {
-float oy = 122.0f + i * 56.0f;
-bool sel = (g_account_idx == i);
-dl->AddRectFilled(ImVec2(42, oy), ImVec2(546, oy + 44),
-sel ? IM_COL32(46, 204, 113, 255) : IM_COL32(28, 37, 54, 255), 5.0f);
-dl->AddText(ImVec2(56, oy + 14), sel ? IM_COL32(10, 15, 20, 255) : IM_COL32(235, 242, 255, 255), opts[i]);
+ImGui::Spacing();
+if (g_account_idx == i) {
+ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
+ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
+ImGui::Button(opts[i], ImVec2(525, 42));
+ImGui::PopStyleColor(2);
+} else {
+ImGui::Button(opts[i], ImVec2(525, 42));
 }
-dl->AddText(ImVec2(42, 375), IM_COL32(170, 190, 220, 255), "1. Escaneie o QR Code ao lado ou acesse epicgames.com");
-dl->AddText(ImVec2(42, 398), IM_COL32(170, 190, 220, 255), "2. Copie o 'authorizationCode' e insira na 2a opcao acima.");
-dl->AddText(ImVec2(42, 421), IM_COL32(46, 204, 113, 255), "3. O PS Vita baixa sua biblioteca sem precisar de PC!");
-dl->AddRectFilled(ImVec2(584, 66), ImVec2(936, 491), IM_COL32(18, 24, 36, 255), 6.0f);
-dl->AddText(ImVec2(660, 82), IM_COL32(240, 245, 255, 255), "ESCANEIE COM O CELULAR");
-if (g_qr_ready) {
-draw_qr_code(dl, 648, 120, 9.0f);
-dl->AddText(ImVec2(675, 375), IM_COL32(46, 204, 113, 255), ("SESSAO: " + g_qr_label).c_str());
 }
+ImGui::Spacing();
+ImGui::Separator();
+ImGui::TextWrapped("1. Escaneie o QR Code ao lado ou acesse epicgames.com");
+ImGui::TextWrapped("2. Copie o 'authorizationCode' e insira na 2a opcao acima.");
+ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "3. O PS Vita baixa sua biblioteca sem precisar de PC!");
+ImGui::EndChild();
+ImGui::SameLine();
+ImGui::BeginChild("AccountQR", ImVec2(385, 445), true);
+ImGui::Text("ESCANEIE COM O CELULAR (%s)", g_qr_label.c_str());
+ImGui::Separator();
+if (g_qr_ready && !g_qr_matrix.empty()) {
+ImDrawList* dl = ImGui::GetWindowDrawList();
+ImVec2 p = ImGui::GetCursorScreenPos();
+float px = 10.0f;
+float total = g_qr_size * px;
+dl->AddRectFilled(ImVec2(p.x + 45, p.y + 10), ImVec2(p.x + 55 + total, p.y + 20 + total), IM_COL32(255, 255, 255, 255));
+for (int r = 0; r < g_qr_size; r++) {
+for (int c = 0; c < g_qr_size; c++) {
+if (g_qr_matrix[r * g_qr_size + c]) {
+dl->AddRectFilled(
+ImVec2(p.x + 50 + c * px, p.y + 15 + r * px),
+ImVec2(p.x + 50 + (c + 1) * px, p.y + 15 + (r + 1) * px),
+IM_COL32(10, 14, 22, 255)
+);
+}
+}
+}
+}
+ImGui::EndChild();
 } else if (g_tab == TAB_SETTINGS) {
-dl->AddRectFilled(ImVec2(24, 66), ImVec2(936, 491), IM_COL32(18, 24, 36, 255), 6.0f);
-dl->AddText(ImGui::GetFont(), 18.0f, ImVec2(44, 84), IM_COL32(46, 204, 113, 255),
-"QUALIDADE DE STREAMING & CONTROLES");
+ImGui::BeginChild("SettingsPanel", ImVec2(940, 445), true);
+ImGui::TextColored(ImVec4(0.18f, 0.80f, 0.44f, 1.0f), "QUALIDADE DE STREAMING & CONTROLES");
+ImGui::Separator();
 const char* mode_names[3] = {"Stable (BGR565)", "HD Native (NV12 BT.709)", "Full RGBA"};
 char rows[4][128];
 snprintf(rows[0], sizeof(rows[0]), "Bitrate Cloud: %d kbps (< / > para ajustar)", g_cfg.bitrate_kbps);
@@ -582,19 +564,23 @@ snprintf(rows[1], sizeof(rows[1]), "Decodificacao Hardware: %s (< / >)", mode_na
 snprintf(rows[2], sizeof(rows[2]), "Touch Traseiro (L2 / R2): %s ([X] Alternar)", g_cfg.touch_rear_triggers ? "ATIVADO" : "DESATIVADO");
 snprintf(rows[3], sizeof(rows[3]), "[X] SALVAR CONFIGURACOES");
 for (int i = 0; i < 4; i++) {
-float ry = 132.0f + i * 62.0f;
-bool sel = (g_settings_idx == i);
-dl->AddRectFilled(ImVec2(44, ry), ImVec2(916, ry + 48),
-sel ? IM_COL32(46, 204, 113, 255) : IM_COL32(28, 37, 54, 255), 5.0f);
-dl->AddText(ImVec2(62, ry + 16), sel ? IM_COL32(10, 15, 20, 255) : IM_COL32(235, 242, 255, 255), rows[i]);
+ImGui::Spacing();
+if (g_settings_idx == i) {
+ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.18f, 0.80f, 0.44f, 1.0f));
+ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.05f, 0.08f, 0.10f, 1.0f));
+ImGui::Button(rows[i], ImVec2(915, 48));
+ImGui::PopStyleColor(2);
+} else {
+ImGui::Button(rows[i], ImVec2(915, 48));
 }
+}
+ImGui::EndChild();
 }
 // Rodape
-dl->AddRectFilled(ImVec2(0, 510), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(15, 20, 30, 255));
-dl->AddText(ImVec2(18, 519), IM_COL32(190, 215, 240, 255), g_status_msg.c_str());
-dl->AddText(ImVec2(760, 519), IM_COL32(130, 150, 175, 255), "[L1 / R1] Mudar Aba");
+ImGui::Separator();
+ImGui::TextColored(ImVec4(0.75f, 0.85f, 0.95f, 1.0f), "%s   |   [L1 / R1] Mudar Aba", g_status_msg.c_str());
 ImGui::End();
-ImGui::PopStyleVar(2);
+ImGui::PopStyleColor();
 }
 int main() {
 sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
@@ -617,6 +603,11 @@ sceHttpInit(1024 * 1024);
 sceSslInit(1024 * 1024);
 vglInitExtended(0, SCREEN_W, SCREEN_H, 0x1800000, SCE_GXM_MULTISAMPLE_4X);
 ImGui::CreateContext();
+ImGuiIO& io = ImGui::GetIO();
+io.DisplaySize = ImVec2((float)SCREEN_W, (float)SCREEN_H);
+unsigned char* pixels;
+int width, height;
+io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
 ImGui_ImplVitaGL_Init();
 ImGui::StyleColorsDark();
 sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
