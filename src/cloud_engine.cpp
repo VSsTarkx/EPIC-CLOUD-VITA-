@@ -20,7 +20,7 @@
 #include <cstdlib>
 #include <atomic>
 #include <mutex>
-
+typedef std::lock_guard<std::mutex> MutexLock;
 #define STREAM_W 1280
 #define STREAM_H 720
 #define VITA_W   960
@@ -282,7 +282,7 @@ out_len = 16;
 }
 // Renderiza HUD visual de telemetria no buffer de video enquanto os pacotes RTP chegam
 static void render_stream_telemetry_overlay(uint32_t frame_num, bool connected_udp) {
-std::lock_guardstd::mutex lk(g_frame_mtx);
+MutexLock lk(g_frame_mtx);
 // Gradiente escuro profissional para a tela de video 1280x720
 for (int y = 0; y < STREAM_H; y++) {
 uint8_t r = (uint8_t)(10 + (y * 12) / STREAM_H);
@@ -307,7 +307,7 @@ g_frame_dirty = true;
 }
 static int cloud_worker_thread(SceSize args, void* argp) {
 {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 g_stats.state = CLOUD_STATE_REQUESTING_SESSION;
 g_stats.status_text = "Solicitando maquina RTX na nuvem (" + g_cur_provider + ")...";
 g_stats.packets_received = 0;
@@ -361,7 +361,7 @@ g_server_ip  = json_get_str(res, "serverIp");
 g_server_port = json_get_int(res, "port", 47998);
 int q_pos = json_get_int(res, "seatSetupStep", 0);
 if (g_session_id.empty()) {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 if (g_cur_gfn_token.empty()) {
 g_stats.state = CLOUD_STATE_ERROR;
 g_stats.status_text = "Vincule sua conta GeForce NOW na aba CONTA EPIC para iniciar a fila!";
@@ -379,12 +379,12 @@ int queue_pos   = json_get_int(poll_res, "queuePosition", q_pos);
 std::string ip  = json_get_str(poll_res, "serverIp");
 if (!ip.empty()) g_server_ip = ip;
 if (status_code == 2 || status_code == 3) {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 g_stats.state = CLOUD_STATE_STREAMING;
 g_stats.status_text = "Conectado ao servidor RTX! Recebendo stream 720p60...";
 break;
 } else {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 g_stats.state = CLOUD_STATE_IN_QUEUE;
 g_stats.queue_position = queue_pos;
 g_stats.status_text = "Na fila GeForce NOW (Posicao: " + std::to_string(queue_pos) + ")...";
@@ -403,7 +403,7 @@ body,
 auth
 );
 g_session_id = json_get_str(res, "sessionPath");
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 if (g_session_id.empty() && g_cur_gfn_token.empty()) {
 g_stats.state = CLOUD_STATE_ERROR;
 g_stats.status_text = "Insira seu Token xCloud/GFN na aba CONTA EPIC para iniciar o stream.";
@@ -442,7 +442,7 @@ SceNetSockaddrIn from_addr;
 unsigned int from_len = sizeof(from_addr);
 int rlen = sceNetRecvfrom(g_udp_sock, rx_buf, sizeof(rx_buf), 0, (SceNetSockaddr*)&from_addr, &from_len);
 if (rlen > 12) {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 g_stats.packets_received++;
 g_stats.frames_decoded = g_stats.packets_received / 8;
 }
@@ -477,7 +477,7 @@ g_cur_gfn_token  = gfn_token;
 g_server_ip.clear();
 g_session_id.clear();
 {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 g_stats.bitrate_kbps = target_bitrate_kbps;
 g_stats.state = CLOUD_STATE_REQUESTING_SESSION;
 g_stats.status_text = "Iniciando conexao com " + provider + "...";
@@ -492,14 +492,14 @@ g_worker_running = false;
 return false;
 }
 void cloud_session_update(const SceCtrlData& pad, bool touch_rear_triggers) {
-std::lock_guardstd::mutex lk(g_input_mtx);
+MutexLock lk(g_input_mtx);
 g_latest_pad = pad;
 g_latest_rear_touch = touch_rear_triggers;
 }
 void cloud_session_render_video() {
 if (g_video_tex == 0) return;
 {
-std::lock_guardstd::mutex lk(g_frame_mtx);
+MutexLock lk(g_frame_mtx);
 if (g_frame_dirty) {
 glBindTexture(GL_TEXTURE_2D, g_video_tex);
 glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, STREAM_W, STREAM_H, GL_RGBA, GL_UNSIGNED_BYTE, g_frame_rgba.data());
@@ -526,10 +526,10 @@ sceKernelWaitThreadEnd(g_worker_thid, nullptr, &timeout);
 g_worker_thid = -1;
 }
 }
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 g_stats.state = CLOUD_STATE_IDLE;
 }
 CloudStats cloud_session_get_stats() {
-std::lock_guardstd::mutex lk(g_stats_mtx);
+MutexLock lk(g_stats_mtx);
 return g_stats;
 }
