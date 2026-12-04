@@ -454,7 +454,7 @@ ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 ImGui::Begin("EpicVitaCloudRoot", nullptr,
 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
-ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+ImGuiWindowFlags_NoSavedSettings);
 ImDrawList* dl = ImGui::GetWindowDrawList();
 // Fundo estilo GreenVita / Epic Cloud
 dl->AddRectFilled(ImVec2(0, 0), ImVec2(SCREEN_W, SCREEN_H), IM_COL32(11, 15, 23, 255));
