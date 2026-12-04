@@ -366,7 +366,7 @@ const Color4 palette[] = {
 {40, 125, 210, 255}, {46, 168, 95, 255}, {195, 75, 55, 255},
 {135, 75, 195, 255}, {215, 135, 35, 255}, {35, 155, 165, 255}
 };
-while ((pos = res.find(""appName"", pos)) != std::string::npos) {
+while ((pos = res.find(R"("appName")", pos)) != std::string::npos) {
 std::string chunk = res.substr(pos, 500);
 std::string app = extract_json_value(chunk, "appName");
 std::string title = extract_json_value(chunk, "title");
@@ -547,7 +547,6 @@ gl_fill_rect(x + c * pixel_size, y + r * pixel_size, pixel_size, pixel_size, {10
 void render_ui() {
 gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {11, 15, 23, 255});
 if (g_streaming) {
-// Renderiza video decodificado em tela cheia
 cloud_session_render_video();
 CloudStats st = cloud_session_get_stats();
 gl_fill_rect(110, 88, 740, 355, {18, 24, 36, 235});
@@ -735,10 +734,9 @@ sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
 sceCtrlPeekBufferPositive(0, &pad, 1);
 unsigned int pressed = pad.buttons & ~old_pad.buttons;
 old_pad = pad;
-// Polling automatico do pareamento GeForce NOW
 if (g_gfn_login.active) {
 g_gfn_poll_timer++;
-if (g_gfn_poll_timer >= 180) { // A cada ~3 segundos
+if (g_gfn_poll_timer >= 180) {
 g_gfn_poll_timer = 0;
 std::string gfn_tok, gfn_usr;
 if (cloud_gfn_poll_device_login(g_gfn_login, gfn_tok, gfn_usr)) {
