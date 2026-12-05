@@ -130,7 +130,7 @@ static int json_get_int(const std::string& json, const std::string& key, int def
 }
 
 bool cloud_engine_init() {
-    sceSysmoduleLoadModule(SCE_SYSMODULE_VIDEODEC);
+sceSysmoduleLoadModule(SCE_SYSMODULE_AVCDEC);
 
     int opus_err = 0;
     g_opus = opus_decoder_create(48000, 2, &opus_err);
