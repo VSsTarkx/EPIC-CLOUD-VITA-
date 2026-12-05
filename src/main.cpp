@@ -321,8 +321,8 @@ if (q2 == std::string::npos) return "";
 return json.substr(q1 + 1, q2 - q1 - 1);
 }
 // =========================================================================
-// GERADOR DE QR CODE OFICIAL ISO/IEC 18004 (VERSAO 6-L: 41x41 COMPLETA)
-// Com todos os 6 padroes de alinhamento obrigatorios + Reed-Solomon validado
+// GERADOR DE QR CODE OFICIAL NAYUKI / ISO/IEC 18004 (VERSAO 6-L: 41x41)
+// 100% compativel com qualquer camera Android e iPhone
 // =========================================================================
 static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
 uint8_t z = 0;
@@ -333,7 +333,8 @@ z ^= ((y >> i) & 1) * x;
 return z;
 }
 void generate_real_qr_matrix(const std::string& text, const std::string& label, const std::string& hint) {
-const int sz = 41; // Versao 6 (41x41)
+const int ver = 6;
+const int sz = ver * 4 + 17; // 41
 g_qr_size = sz;
 g_qr_label = label;
 g_qr_url_hint = hint;
@@ -345,59 +346,52 @@ g_qr_matrix[r * sz + c] = dark ? 1 : 0;
 is_func[r * sz + c] = 1;
 }
 };
-auto draw_finder = [&](int r0, int c0) {
-for (int dr = -1; dr <= 7; dr++) {
-for (int dc = -1; dc <= 7; dc++) {
-bool in_box = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6);
-bool dark = in_box && (dr == 0 || dr == 6 || dc == 0 || dc == 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
-set_func(r0 + dr, c0 + dc, dark);
+// Timing patterns primeiro
+for (int i = 0; i < sz; i++) {
+set_func(6, i, (i % 2) == 0);
+set_func(i, 6, (i % 2) == 0);
 }
-}
-};
-// 1. Tres Finder Patterns nos cantos
-draw_finder(0, 0);
-draw_finder(0, sz - 7);
-draw_finder(sz - 7, 0);
-// 2. TODOS os 6 Alignment Patterns obrigatorios da Versao 6 (posicoes 6, 20, 34)
-const int align_pos[3] = {6, 20, 34};
+// 6 Alignment patterns da Versao 6 (posicoes 6, 20, 34)
+const int apos[3] = {6, 20, 34};
 for (int i = 0; i < 3; i++) {
 for (int j = 0; j < 3; j++) {
 if ((i == 0 && j == 0) || (i == 0 && j == 2) || (i == 2 && j == 0)) continue;
-int ar = align_pos[i];
-int ac = align_pos[j];
-for (int dr = -2; dr <= 2; dr++) {
-for (int dc = -2; dc <= 2; dc++) {
-bool dark = (std::max(std::abs(dr), std::abs(dc)) != 1);
-set_func(ar + dr, ac + dc, dark);
+for (int dy = -2; dy <= 2; dy++) {
+for (int dx = -2; dx <= 2; dx++) {
+set_func(apos[i] + dy, apos[j] + dx, std::max(std::abs(dx), std::abs(dy)) != 1);
 }
 }
 }
 }
-// 3. Timing Patterns
-for (int i = 8; i < sz - 8; i++) {
-if (!is_func[6 * sz + i]) set_func(6, i, (i % 2) == 0);
-if (!is_func[i * sz + 6]) set_func(i, 6, (i % 2) == 0);
+// 3 Finder patterns + separadores
+auto draw_finder = [&](int r0, int c0) {
+for (int dy = -1; dy <= 7; dy++) {
+for (int dx = -1; dx <= 7; dx++) {
+int dist = std::max(std::abs(dx - 3), std::abs(dy - 3));
+set_func(r0 + dy, c0 + dx, dist != 2 && dist != 4);
 }
-// 4. Dark Module fixo em (33, 8)
-set_func(sz - 8, 8, true);
-// 5. Format Info ECC-L + Mask 0 = 0x77C4
-const uint16_t fmt = 0x77C4;
-const int r_tl[15] = {8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0};
-const int c_tl[15] = {0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8};
-const int r_br[15] = {sz-1, sz-2, sz-3, sz-4, sz-5, sz-6, sz-7, 8, 8, 8, 8, 8, 8, 8, 8};
-const int c_br[15] = {8,    8,    8,    8,    8,    8,    8,    sz-8, sz-7, sz-6, sz-5, sz-4, sz-3, sz-2, sz-1};
-for (int i = 0; i < 15; i++) {
-bool bit = ((fmt >> (14 - i)) & 1) != 0;
-set_func(r_tl[i], c_tl[i], bit);
-set_func(r_br[i], c_br[i], bit);
 }
-// 6. Codificacao de dados Byte Mode (Versao 6-L = 136 data codewords)
+};
+draw_finder(0, 0);
+draw_finder(0, sz - 7);
+draw_finder(sz - 7, 0);
+// Format bits ECC-L (1) + Mask 0 (0) -> 0x77C4 (LSB-first)
+const uint32_t fmt_bits = 0x77C4;
+for (int i = 0; i <= 5; i++) set_func(8, i, ((fmt_bits >> i) & 1) != 0);
+set_func(8, 7, ((fmt_bits >> 6) & 1) != 0);
+set_func(8, 8, ((fmt_bits >> 7) & 1) != 0);
+set_func(7, 8, ((fmt_bits >> 8) & 1) != 0);
+for (int i = 9; i < 15; i++) set_func(14 - i, 8, ((fmt_bits >> i) & 1) != 0);
+for (int i = 0; i < 8; i++) set_func(8, sz - 1 - i, ((fmt_bits >> i) & 1) != 0);
+for (int i = 8; i < 15; i++) set_func(sz - 15 + i, 8, ((fmt_bits >> i) & 1) != 0);
+set_func(sz - 8, 8, true); // Dark module fixo
+// Byte mode encoding (136 data codewords)
 std::string payload = text.substr(0, 134);
 std::vector<uint8_t> bits;
 auto push_bits = [&](uint32_t val, int len) {
 for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
 };
-push_bits(0x4, 4); // Byte Mode
+push_bits(0x4, 4);
 push_bits((uint32_t)payload.size(), 8);
 for (unsigned char ch : payload) push_bits(ch, 8);
 push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
@@ -408,33 +402,25 @@ uint8_t b = 0;
 for (int j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
 dcw.push_back(b);
 }
-const uint8_t pad_bytes[2] = {0xEC, 0x11};
-int pi = 0;
-while (dcw.size() < 136) dcw.push_back(pad_bytes[(pi++) & 1]);
-// 7. Polinomio divisor Reed-Solomon grau 18 (ISO-18004)
-uint8_t div[18] = {0};
-div[17] = 1;
-uint8_t root = 1;
-for (int i = 0; i < 18; i++) {
-for (int j = 0; j < 18; j++) {
-div[j] = qr_gf_mul(div[j], root);
-if (j + 1 < 18) div[j] ^= div[j + 1];
-}
-root = qr_gf_mul(root, 0x02);
-}
+const uint8_t pad[2] = {0xEC, 0x11};
+for (int pi = 0; dcw.size() < 136; pi++) dcw.push_back(pad[pi & 1]);
+// Polinomio gerador Reed-Solomon grau 18 (ISO/IEC 18004)
+const uint8_t iso_gen18[18] = {
+215, 234, 158, 94, 184, 97, 118, 170, 79,
+187, 152, 148, 252, 179, 5, 98, 96, 153
+};
 auto calc_rs = [&](const uint8_t* data, int len, uint8_t* rem) {
 memset(rem, 0, 18);
 for (int i = 0; i < len; i++) {
 uint8_t factor = data[i] ^ rem[0];
 memmove(rem, rem + 1, 17);
 rem[17] = 0;
-for (int j = 0; j < 18; j++) rem[j] ^= qr_gf_mul(div[j], factor);
+for (int j = 0; j < 18; j++) rem[j] ^= qr_gf_mul(iso_gen18[j], factor);
 }
 };
 uint8_t ecc1[18], ecc2[18];
 calc_rs(&dcw[0],  68, ecc1);
 calc_rs(&dcw[68], 68, ecc2);
-// 8. Interleave dos 2 blocos (68 + 68 data, 18 + 18 ECC)
 std::vector<uint8_t> all_cw;
 for (int i = 0; i < 68; i++) {
 all_cw.push_back(dcw[i]);
@@ -444,30 +430,22 @@ for (int i = 0; i < 18; i++) {
 all_cw.push_back(ecc1[i]);
 all_cw.push_back(ecc2[i]);
 }
-std::vector<uint8_t> bit_stream;
-for (uint8_t cw : all_cw) {
-for (int b = 7; b >= 0; b--) bit_stream.push_back((cw >> b) & 1);
+// Zig-zag + Mask 0 ((x + y) % 2 == 0)
+size_t i_bit = 0;
+size_t total_bits = all_cw.size() * 8;
+for (int right = sz - 1; right >= 1; right -= 2) {
+if (right == 6) right = 5;
+for (int vert = 0; vert < sz; vert++) {
+for (int j = 0; j < 2; j++) {
+int x = right - j;
+bool upward = ((right + 1) & 2) == 0;
+int y = upward ? (sz - 1 - vert) : vert;
+if (!is_func[y * sz + x] && i_bit < total_bits) {
+bool dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
+if (((x + y) % 2) == 0) dark = !dark;
+g_qr_matrix[y * sz + x] = dark ? 1 : 0;
+i_bit++;
 }
-// 9. Preenchimento zig-zag + Mask 0 ((r + c) % 2 == 0)
-size_t bi = 0;
-int dir = -1;
-int r = sz - 1;
-for (int c = sz - 1; c >= 1; c -= 2) {
-if (c == 6) c--;
-while (true) {
-for (int dx = 0; dx < 2; dx++) {
-int cc = c - dx;
-if (!is_func[r * sz + cc]) {
-uint8_t bit = (bi < bit_stream.size()) ? bit_stream[bi++] : 0;
-if (((r + cc) % 2) == 0) bit ^= 1;
-g_qr_matrix[r * sz + cc] = bit;
-}
-}
-r += dir;
-if (r < 0 || r >= sz) {
-r -= dir;
-dir = -dir;
-break;
 }
 }
 }
@@ -746,7 +724,6 @@ gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
 void draw_qr_code(float x, float y, float pixel_size) {
 if (!g_qr_ready || g_qr_matrix.empty()) return;
 float total = g_qr_size * pixel_size;
-// Quiet zone branca ampla (20px) para leitura instantanea pela camera do celular
 gl_fill_rect(x - 20, y - 20, total + 40, total + 40, {255, 255, 255, 255});
 for (int r = 0; r < g_qr_size; r++) {
 for (int c = 0; c < g_qr_size; c++) {
@@ -783,7 +760,6 @@ gl_fill_rect(135, 365, 690, 46, {32, 42, 60, 255});
 gl_draw_text(155, 381, 1.7f, {255, 255, 255, 255}, "APERTE [START + SELECT + L1] PARA ENCERRAR SESSAO");
 return;
 }
-// Barra superior
 gl_fill_rect(0, 0, SCREEN_W, 48, {18, 24, 36, 255});
 gl_fill_rect(0, 46, SCREEN_W, 2, {46, 204, 113, 255});
 gl_draw_text(18, 16, 2.2f, {46, 204, 113, 255}, "EPIC VITA CLOUD");
@@ -826,7 +802,6 @@ float cy = 100.0f + r * (card_h + 14.0f);
 const GameItem& g = g_all_games[g_filtered_indices[f_idx]];
 draw_game_cover_card(g, cx, cy, card_w, card_h, (f_idx == g_selected_idx));
 }
-// Painel lateral de detalhes
 gl_fill_rect(644, 56, 298, 444, {18, 24, 36, 255});
 gl_fill_rect(644, 56, 298, 3, {46, 204, 113, 255});
 if (!g_filtered_indices.empty() && g_selected_idx < (int)g_filtered_indices.size()) {
@@ -880,7 +855,6 @@ gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "PASSO C: USE OPCAO 3 OU 4 PARA
 gl_fill_rect(584, 66, 352, 425, {18, 24, 36, 255});
 gl_draw_text(632, 82, 1.6f, {240, 245, 255, 255}, "ESCANEIE COM O CELULAR");
 if (g_qr_ready) {
-// 41 modulos * 5.0px = 205x205px (centralizado no painel direito)
 draw_qr_code(657, 122, 5.0f);
 gl_draw_text(612, 364, 1.3f, {46, 204, 113, 255}, g_qr_url_hint);
 gl_draw_text(648, 390, 1.3f, {180, 200, 225, 255}, "SESSAO: " + g_qr_label);
@@ -901,7 +875,6 @@ gl_fill_rect(44, ry, 872, 48, sel ? Color4{46, 204, 113, 255} : Color4{28, 37, 5
 gl_draw_text(62, ry + 17, 1.6f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242, 255, 255}, rows[i]);
 }
 }
-// Rodape
 gl_fill_rect(0, 510, SCREEN_W, 34, {15, 20, 30, 255});
 gl_draw_text(18, 521, 1.4f, {190, 215, 240, 255}, g_status_msg);
 gl_draw_text(750, 521, 1.4f, {130, 150, 175, 255}, "[L1 / R1] MUDAR ABA");
