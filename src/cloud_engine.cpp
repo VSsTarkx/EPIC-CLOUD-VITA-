@@ -66,11 +66,11 @@ static std::string http_json_call(const std::string& url,
     std::string response;
     int tpl = sceHttpCreateTemplate("Mozilla/5.0 (Windows NT 10.0; Win64; x64) GeForceNOW/2.0.68", SCE_HTTP_VERSION_1_1, SCE_TRUE);
     if (tpl < 0) return "";
+
     sceHttpSetResolveTimeOut(tpl, 5 * 1000 * 1000);
     sceHttpSetConnectTimeOut(tpl, 5 * 1000 * 1000);
     sceHttpSetSendTimeOut(tpl, 5 * 1000 * 1000);
     sceHttpSetRecvTimeOut(tpl, 5 * 1000 * 1000);
-
     sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
 
     int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
@@ -134,7 +134,7 @@ static int json_get_int(const std::string& json, const std::string& key, int def
 }
 
 bool cloud_engine_init() {
-sceSysmoduleLoadModule(SCE_SYSMODULE_AVCDEC);
+    sceSysmoduleLoadModule(SCE_SYSMODULE_AVCDEC);
 
     int opus_err = 0;
     g_opus = opus_decoder_create(48000, 2, &opus_err);
@@ -172,7 +172,7 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.verification_url = "https://nvidia.com";
     out_login.status_text = "Solicitando codigo de pareamento NVIDIA GeForce NOW...";
 
-    std::string body = "client_id=ZU7sPN-miLplnbe95Y567670&scope=openid+profile+email+offline_access";
+    std::string body = "client_id=259029755342921728&scope=openid+profile+email+offline_access&response_type=device_code";
     std::string res = http_json_call(
         "https://nvidia.com",
         "POST",
@@ -203,7 +203,7 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
     if (!login.active || login.device_code.empty()) return false;
 
     std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code +
-                       "&client_id=ZU7sPN-miLplnbe95Y567670";
+                       "&client_id=259029755342921728";
     std::string res = http_json_call(
         "https://nvidia.com",
         "POST",
@@ -282,9 +282,9 @@ static void render_stream_telemetry_overlay(uint32_t frame_num, bool connected_u
     for (int y = 0; y < STREAM_H; y++) {
         uint8_t r = (uint8_t)(10 + (y * 12) / STREAM_H);
         uint8_t g = (uint8_t)(16 + (y * 28) / STREAM_H);
-        uint8_t b = (uint8_t)(24 + (y * 22) / STREAM_H);
-        uint32_t pix = (0xFFu << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
-        uint32_t* row = (uint32_t*)(g_frame_rgba.data() + y * STREAM_W * 4);
+uint8_t b = (uint8_t)(24 + (y * 22) / STREAM_H);
+uint32_t pix = (0xFFu << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
+uint32_t* row = (uint32_t*)(g_frame_rgba.data() + y * STREAM_W * 4);
 for (int x = 0; x < STREAM_W; x++) {
 row[x] = pix;
 }
