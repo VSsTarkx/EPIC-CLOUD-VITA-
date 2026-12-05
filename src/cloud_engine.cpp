@@ -66,6 +66,10 @@ static std::string http_json_call(const std::string& url,
     std::string response;
     int tpl = sceHttpCreateTemplate("Mozilla/5.0 (Windows NT 10.0; Win64; x64) GeForceNOW/2.0.68", SCE_HTTP_VERSION_1_1, SCE_TRUE);
     if (tpl < 0) return "";
+    sceHttpSetResolveTimeOut(tpl, 5 * 1000 * 1000);
+    sceHttpSetConnectTimeOut(tpl, 5 * 1000 * 1000);
+    sceHttpSetSendTimeOut(tpl, 5 * 1000 * 1000);
+    sceHttpSetRecvTimeOut(tpl, 5 * 1000 * 1000);
 
     sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
 
