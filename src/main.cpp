@@ -325,131 +325,138 @@ return json.substr(q1 + 1, q2 - q1 - 1);
 // 100% compativel com qualquer camera Android e iPhone
 // =========================================================================
 static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
-uint8_t z = 0;
-for (int i = 7; i >= 0; i--) {
-z = (uint8_t)((z << 1) ^ ((z >> 7) * 0x11D));
-z ^= ((y >> i) & 1) * x;
+static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
+    uint8_t z = 0;
+    for (int i = 7; i >= 0; i--) {
+        z = (uint8_t)((z << 1) ^ ((z >> 7) * 0x11D));
+        z ^= ((y >> i) & 1) * x;
+    }
+    return z;
 }
-return z;
-}
+
 void generate_real_qr_matrix(const std::string& text, const std::string& label, const std::string& hint) {
-const int ver = 6;
-const int sz = ver * 4 + 17; // 41
-g_qr_size = sz;
-g_qr_label = label;
-g_qr_url_hint = hint;
-g_qr_matrix.assign(sz * sz, 0);
-std::vector<uint8_t> is_func(sz * sz, 0);
-auto set_func = [&](int r, int c, bool dark) {
-if (r >= 0 && r < sz && c >= 0 && c < sz) {
-g_qr_matrix[r * sz + c] = dark ? 1 : 0;
-is_func[r * sz + c] = 1;
-}
-};
-// Timing patterns primeiro
-for (int i = 0; i < sz; i++) {
-set_func(6, i, (i % 2) == 0);
-set_func(i, 6, (i % 2) == 0);
-}
-// 6 Alignment patterns da Versao 6 (posicoes 6, 20, 34)
-const int apos[3] = {6, 20, 34};
-for (int i = 0; i < 3; i++) {
-for (int j = 0; j < 3; j++) {
-if ((i == 0 && j == 0) || (i == 0 && j == 2) || (i == 2 && j == 0)) continue;
-for (int dy = -2; dy <= 2; dy++) {
-for (int dx = -2; dx <= 2; dx++) {
-set_func(apos[i] + dy, apos[j] + dx, std::max(std::abs(dx), std::abs(dy)) != 1);
-}
-}
-}
-}
-// 3 Finder patterns + separadores
-auto draw_finder = [&](int r0, int c0) {
-for (int dy = -1; dy <= 7; dy++) {
-for (int dx = -1; dx <= 7; dx++) {
-int dist = std::max(std::abs(dx - 3), std::abs(dy - 3));
-set_func(r0 + dy, c0 + dx, dist != 2 && dist != 4);
-}
-}
-};
-draw_finder(0, 0);
-draw_finder(0, sz - 7);
-draw_finder(sz - 7, 0);
-// Format bits ECC-L (1) + Mask 0 (0) -> 0x77C4 (LSB-first)
-const uint32_t fmt_bits = 0x77C4;
-for (int i = 0; i <= 5; i++) set_func(8, i, ((fmt_bits >> i) & 1) != 0);
-set_func(8, 7, ((fmt_bits >> 6) & 1) != 0);
-set_func(8, 8, ((fmt_bits >> 7) & 1) != 0);
-set_func(7, 8, ((fmt_bits >> 8) & 1) != 0);
-for (int i = 9; i < 15; i++) set_func(14 - i, 8, ((fmt_bits >> i) & 1) != 0);
-for (int i = 0; i < 8; i++) set_func(8, sz - 1 - i, ((fmt_bits >> i) & 1) != 0);
-for (int i = 8; i < 15; i++) set_func(sz - 15 + i, 8, ((fmt_bits >> i) & 1) != 0);
-set_func(sz - 8, 8, true); // Dark module fixo
-// Byte mode encoding (136 data codewords)
-std::string payload = text.substr(0, 134);
-std::vector<uint8_t> bits;
-auto push_bits = [&](uint32_t val, int len) {
-for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
-};
-push_bits(0x4, 4);
-push_bits((uint32_t)payload.size(), 8);
-for (unsigned char ch : payload) push_bits(ch, 8);
-push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
-while (bits.size() % 8 != 0) bits.push_back(0);
-std::vector<uint8_t> dcw;
-for (size_t i = 0; i < bits.size(); i += 8) {
-uint8_t b = 0;
-for (int j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
-dcw.push_back(b);
-}
-const uint8_t pad[2] = {0xEC, 0x11};
-for (int pi = 0; dcw.size() < 136; pi++) dcw.push_back(pad[pi & 1]);
-// Polinomio gerador Reed-Solomon grau 18 (ISO/IEC 18004)
-const uint8_t iso_gen18[18] = {
-215, 234, 158, 94, 184, 97, 118, 170, 79,
-187, 152, 148, 252, 179, 5, 98, 96, 153
-};
-auto calc_rs = [&](const uint8_t* data, int len, uint8_t* rem) {
-memset(rem, 0, 18);
-for (int i = 0; i < len; i++) {
-uint8_t factor = data[i] ^ rem[0];
-memmove(rem, rem + 1, 17);
-rem[17] = 0;
-for (int j = 0; j < 18; j++) rem[j] ^= qr_gf_mul(iso_gen18[j], factor);
-}
-};
-uint8_t ecc1[18], ecc2[18];
-calc_rs(&dcw[0],  68, ecc1);
-calc_rs(&dcw[68], 68, ecc2);
-std::vector<uint8_t> all_cw;
-for (int i = 0; i < 68; i++) {
-all_cw.push_back(dcw[i]);
-all_cw.push_back(dcw[68 + i]);
-}
-for (int i = 0; i < 18; i++) {
-all_cw.push_back(ecc1[i]);
-all_cw.push_back(ecc2[i]);
-}
-// Zig-zag + Mask 0 ((x + y) % 2 == 0)
-size_t i_bit = 0;
-size_t total_bits = all_cw.size() * 8;
-for (int right = sz - 1; right >= 1; right -= 2) {
-if (right == 6) right = 5;
-for (int vert = 0; vert < sz; vert++) {
-for (int j = 0; j < 2; j++) {
-int x = right - j;
-bool upward = ((right + 1) & 2) == 0;
-int y = upward ? (sz - 1 - vert) : vert;
-if (!is_func[y * sz + x] && i_bit < total_bits) {
-bool dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
-if (((x + y) % 2) == 0) dark = !dark;
-g_qr_matrix[y * sz + x] = dark ? 1 : 0;
-i_bit++;
-}
-}
-}
-}
-g_qr_ready = true;
+    const int sz = 41;
+    g_qr_size = sz;
+    g_qr_label = label;
+    g_qr_url_hint = hint;
+    g_qr_matrix.assign(sz * sz, 0);
+    std::vector<uint8_t> is_func(sz * sz, 0);
+
+    auto set_func = [&](int r, int c, bool dark) {
+        if (r >= 0 && r < sz && c >= 0 && c < sz) {
+            g_qr_matrix[r * sz + c] = dark ? 1 : 0;
+            is_func[r * sz + c] = 1;
+        }
+    };
+
+    for (int i = 0; i < sz; i++) {
+        set_func(6, i, (i % 2) == 0);
+        set_func(i, 6, (i % 2) == 0);
+    }
+
+    const int apos[3] = {6, 20, 34};
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            if ((i == 0 && j == 0) || (i == 0 && j == 2) || (i == 2 && j == 0)) continue;
+            for (int dy = -2; dy <= 2; dy++) {
+                for (int dx = -2; dx <= 2; dx++) {
+                    set_func(apos[i] + dy, apos[j] + dx, std::max(std::abs(dx), std::abs(dy)) != 1);
+                }
+            }
+        }
+    }
+
+    auto draw_finder = [&](int r0, int c0) {
+        for (int dy = -1; dy <= 7; dy++) {
+            for (int dx = -1; dx <= 7; dx++) {
+                int dist = std::max(std::abs(dx - 3), std::abs(dy - 3));
+                set_func(r0 + dy, c0 + dx, dist != 2 && dist != 4);
+            }
+        }
+    };
+    draw_finder(0, 0);
+    draw_finder(0, sz - 7);
+    draw_finder(sz - 7, 0);
+
+    const uint32_t fmt_bits = 0x77C4;
+    for (int i = 0; i <= 5; i++) set_func(8, i, ((fmt_bits >> i) & 1) != 0);
+    set_func(8, 7, ((fmt_bits >> 6) & 1) != 0);
+    set_func(8, 8, ((fmt_bits >> 7) & 1) != 0);
+    set_func(7, 8, ((fmt_bits >> 8) & 1) != 0);
+    for (int i = 9; i < 15; i++) set_func(14 - i, 8, ((fmt_bits >> i) & 1) != 0);
+
+    for (int i = 0; i < 8; i++) set_func(8, sz - 1 - i, ((fmt_bits >> i) & 1) != 0);
+    for (int i = 8; i < 15; i++) set_func(sz - 15 + i, 8, ((fmt_bits >> i) & 1) != 0);
+    set_func(sz - 8, 8, true);
+
+    std::string payload = text.substr(0, 134);
+    std::vector<uint8_t> bits;
+    auto push_bits = [&](uint32_t val, int len) {
+        for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
+    };
+    push_bits(0x4, 4);
+    push_bits((uint32_t)payload.size(), 8);
+    for (unsigned char ch : payload) push_bits(ch, 8);
+    push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
+    while (bits.size() % 8 != 0) bits.push_back(0);
+
+    std::vector<uint8_t> dcw;
+    for (size_t i = 0; i < bits.size(); i += 8) {
+        uint8_t b = 0;
+        for (int j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+        dcw.push_back(b);
+    }
+    const uint8_t pad[2] = {0xEC, 0x11};
+    for (int pi = 0; dcw.size() < 136; pi++) dcw.push_back(pad[pi & 1]);
+
+    const uint8_t iso_gen18[18] = {
+        215, 234, 158, 94, 184, 97, 118, 170, 79,
+        187, 152, 148, 252, 179, 5, 98, 96, 153
+    };
+
+    auto calc_rs = [&](const uint8_t* data, int len, uint8_t* rem) {
+        memset(rem, 0, 18);
+        for (int i = 0; i < len; i++) {
+            uint8_t factor = data[i] ^ rem[0];
+            memmove(rem, rem + 1, 17);
+            rem[17] = 0;
+            for (int j = 0; j < 18; j++) rem[j] ^= qr_gf_mul(iso_gen18[j], factor);
+        }
+    };
+
+    uint8_t ecc1[18], ecc2[18];
+    calc_rs(&dcw[0],  68, ecc1);
+    calc_rs(&dcw[68], 68, ecc2);
+
+    std::vector<uint8_t> all_cw;
+    for (int i = 0; i < 68; i++) {
+        all_cw.push_back(dcw[i]);
+        all_cw.push_back(dcw[68 + i]);
+    }
+    for (int i = 0; i < 18; i++) {
+        all_cw.push_back(ecc1[i]);
+        all_cw.push_back(ecc2[i]);
+    }
+
+    size_t i_bit = 0;
+    size_t total_bits = all_cw.size() * 8;
+    for (int right = sz - 1; right >= 1; right -= 2) {
+        if (right == 6) right = 5;
+        for (int vert = 0; vert < sz; vert++) {
+            for (int j = 0; j < 2; j++) {
+                int x = right - j;
+                bool upward = ((right + 1) & 2) == 0;
+                int y = upward ? (sz - 1 - vert) : vert;
+                if (!is_func[y * sz + x] && i_bit < total_bits) {
+                    bool dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
+                    if (((x + y) % 2) == 0) dark = !dark;
+                    g_qr_matrix[y * sz + x] = dark ? 1 : 0;
+                    i_bit++;
+                }
+            }
+        }
+    }
+    g_qr_ready = true;
 }
 void init_default_epic_cloud_catalog() {
 g_all_games = {
