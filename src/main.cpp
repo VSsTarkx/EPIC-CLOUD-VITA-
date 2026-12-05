@@ -540,7 +540,7 @@ static int gfn_start_login_thread(SceSize args, void* argp) {
 GfnDeviceLogin temp;
 cloud_gfn_start_device_login(temp);
 {
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 g_gfn_login = temp;
 g_status_msg = temp.status_text;
 }
@@ -551,7 +551,7 @@ void trigger_gfn_device_login_async() {
 if (g_gfn_starting) return;
 g_gfn_starting = true;
 {
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 g_gfn_login.active = true;
 g_gfn_login.user_code = "GERANDO...";
 g_gfn_login.status_text = "Conectando aos servidores NVIDIA em segundo plano...";
@@ -835,7 +835,7 @@ gl_draw_text(54, oy + 13, 1.4f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242,
 }
 GfnDeviceLogin gfn_copy;
 {
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 gfn_copy = g_gfn_login;
 }
 if (gfn_copy.active) {
@@ -920,7 +920,7 @@ unsigned int pressed = pad.buttons & ~old_pad.buttons;
 old_pad = pad;
 bool gfn_is_active = false;
 {
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 gfn_is_active = g_gfn_login.active && !g_gfn_login.device_code.empty();
 }
 if (gfn_is_active && !g_gfn_starting) {
@@ -930,14 +930,14 @@ g_gfn_poll_timer = 0;
 std::string gfn_tok, gfn_usr;
 GfnDeviceLogin copy_login;
 {
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 copy_login = g_gfn_login;
 }
 if (cloud_gfn_poll_device_login(copy_login, gfn_tok, gfn_usr)) {
 snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
 snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", gfn_usr.c_str());
 save_config();
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 g_gfn_login = copy_login;
 g_status_msg = "GeForce NOW pareado com sucesso! Pronto para jogar!";
 }
@@ -1005,7 +1005,7 @@ memset(g_cfg.epic_token, 0, sizeof(g_cfg.epic_token));
 memset(g_cfg.gfn_user, 0, sizeof(g_cfg.gfn_user));
 memset(g_cfg.gfn_token, 0, sizeof(g_cfg.gfn_token));
 {
-std::lock_guardstd::mutex lk(g_gfn_mtx);
+std::lock_guard<std::mutex> lk(g_gfn_mtx);
 g_gfn_login.active = false;
 }
 save_config();
