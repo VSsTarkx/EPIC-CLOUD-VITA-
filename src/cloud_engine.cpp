@@ -20,7 +20,9 @@
 #include <cstdlib>
 #include <atomic>
 #include <mutex>
+
 typedef std::lock_guard<std::mutex> MutexLock;
+
 #define STREAM_W 1280
 #define STREAM_H 720
 #define VITA_W   960
@@ -35,7 +37,6 @@ static std::atomic<bool> g_worker_running(false);
 static SceUID g_worker_thid = -1;
 static int g_udp_sock = -1;
 
-// Sessao ativa
 static std::string g_cur_provider;
 static std::string g_cur_app_name;
 static std::string g_cur_title;
@@ -45,22 +46,18 @@ static std::string g_session_id;
 static std::string g_server_ip;
 static int g_server_port = 0;
 
-// Textura vitaGL para exibir os frames da nuvem
 static GLuint g_video_tex = 0;
 static std::vector<uint8_t> g_frame_rgba;
 static std::mutex g_frame_mtx;
 static bool g_frame_dirty = false;
 
-// Decodificador de audio Opus + SceAudioOut
 static OpusDecoder* g_opus = nullptr;
 static int g_audio_port = -1;
 
-// Estado do controle para envio a 60Hz
 static SceCtrlData g_latest_pad;
 static bool g_latest_rear_touch = true;
 static std::mutex g_input_mtx;
 
-// Helper HTTP/HTTPS nativo com suporte a POST/GET/DELETE e JSON
 static std::string http_json_call(const std::string& url,
                                   const std::string& method,
                                   const std::string& body,
@@ -166,13 +163,11 @@ void cloud_engine_shutdown() {
     }
 }
 
-// Autenticacao Device Code estilo Smart TV no NVIDIA GeForce NOW
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = true;
     out_login.verification_url = "https://nvidia.com";
     out_login.status_text = "Solicitando codigo de pareamento NVIDIA GeForce NOW...";
 
-    // Endpoint OAuth2 Device Flow Starfleet / NVIDIA
     std::string body = "client_id=ZU7sPN-miLplnbe95Y567670&scope=openid+profile+email+offline_access";
     std::string res = http_json_call(
         "https://nvidia.com",
@@ -194,10 +189,9 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
         return true;
     }
 
-    // Fallback: gera codigo de sessao local caso o endpoint exija fluxo PKCE manual
     out_login.user_code = "GFN-VITA";
     out_login.device_code = "";
-    out_login.status_text = "Use a opcao 'Colar Token GeForce NOW' se preferir login direto.";
+    out_login.status_text = "Use a opcao 4 (Token Manual) se preferir login direto.";
     return false;
 }
 
@@ -225,25 +219,24 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
     return false;
 }
 
-// Empacota controles do PS Vita no protocolo de input de baixa latencia
 static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
     SceCtrlData pad;
     bool rear_touch = true;
     {
-        std::lock_guard<std::mutex> lk(g_input_mtx);
+        MutexLock lk(g_input_mtx);
         pad = g_latest_pad;
         rear_touch = g_latest_rear_touch;
     }
 
     uint16_t buttons = 0;
-    if (pad.buttons & SCE_CTRL_CROSS)    buttons |= (1 << 0);  // A
-    if (pad.buttons & SCE_CTRL_CIRCLE)   buttons |= (1 << 1);  // B
-    if (pad.buttons & SCE_CTRL_SQUARE)   buttons |= (1 << 2);  // X
-    if (pad.buttons & SCE_CTRL_TRIANGLE) buttons |= (1 << 3);  // Y
-    if (pad.buttons & SCE_CTRL_LTRIGGER) buttons |= (1 << 4);  // LB
-    if (pad.buttons & SCE_CTRL_RTRIGGER) buttons |= (1 << 5);  // RB
-    if (pad.buttons & SCE_CTRL_SELECT)   buttons |= (1 << 6);  // Back/View
-    if (pad.buttons & SCE_CTRL_START)    buttons |= (1 << 7);  // Start/Menu
+    if (pad.buttons & SCE_CTRL_CROSS)    buttons |= (1 << 0);
+    if (pad.buttons & SCE_CTRL_CIRCLE)   buttons |= (1 << 1);
+    if (pad.buttons & SCE_CTRL_SQUARE)   buttons |= (1 << 2);
+    if (pad.buttons & SCE_CTRL_TRIANGLE) buttons |= (1 << 3);
+    if (pad.buttons & SCE_CTRL_LTRIGGER) buttons |= (1 << 4);
+    if (pad.buttons & SCE_CTRL_RTRIGGER) buttons |= (1 << 5);
+    if (pad.buttons & SCE_CTRL_SELECT)   buttons |= (1 << 6);
+    if (pad.buttons & SCE_CTRL_START)    buttons |= (1 << 7);
     if (pad.buttons & SCE_CTRL_UP)       buttons |= (1 << 8);
     if (pad.buttons & SCE_CTRL_DOWN)     buttons |= (1 << 9);
     if (pad.buttons & SCE_CTRL_LEFT)     buttons |= (1 << 10);
@@ -266,8 +259,7 @@ static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
     int16_t rx = ((int)pad.rx - 128) * 256;
     int16_t ry = ((int)pad.ry - 128) * 256;
 
-    // Header de input WebRTC DataChannel (16 bytes)
-    pkt[0] = 0x02; // Gamepad Input Event
+    pkt[0] = 0x02;
     pkt[1] = 0x00;
     memcpy(pkt + 2, &buttons, 2);
     pkt[4] = lt;
@@ -275,26 +267,24 @@ static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
     memcpy(pkt + 6,  &lx, 2);
     memcpy(pkt + 8,  &ly, 2);
     memcpy(pkt + 10, &rx, 2);
-memcpy(pkt + 12, &ry, 2);
-pkt[14] = 0;
-pkt[15] = 0;
-out_len = 16;
+    memcpy(pkt + 12, &ry, 2);
+    pkt[14] = 0;
+    pkt[15] = 0;
+    out_len = 16;
 }
-// Renderiza HUD visual de telemetria no buffer de video enquanto os pacotes RTP chegam
+
 static void render_stream_telemetry_overlay(uint32_t frame_num, bool connected_udp) {
-MutexLock lk(g_frame_mtx);
-// Gradiente escuro profissional para a tela de video 1280x720
-for (int y = 0; y < STREAM_H; y++) {
-uint8_t r = (uint8_t)(10 + (y * 12) / STREAM_H);
-uint8_t g = (uint8_t)(16 + (y * 28) / STREAM_H);
-uint8_t b = (uint8_t)(24 + (y * 22) / STREAM_H);
-uint32_t pix = (0xFFu << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
-uint32_t* row = (uint32_t*)(g_frame_rgba.data() + y * STREAM_W * 4);
+    MutexLock lk(g_frame_mtx);
+    for (int y = 0; y < STREAM_H; y++) {
+        uint8_t r = (uint8_t)(10 + (y * 12) / STREAM_H);
+        uint8_t g = (uint8_t)(16 + (y * 28) / STREAM_H);
+        uint8_t b = (uint8_t)(24 + (y * 22) / STREAM_H);
+        uint32_t pix = (0xFFu << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
+        uint32_t* row = (uint32_t*)(g_frame_rgba.data() + y * STREAM_W * 4);
 for (int x = 0; x < STREAM_W; x++) {
 row[x] = pix;
 }
 }
-// Barra de atividade de rede em tempo real no topo
 int bar_w = (int)((frame_num * 16) % (STREAM_W - 80)) + 40;
 uint32_t accent = connected_udp ? 0xFF71CC2Eu : 0xFF0FC4F1u;
 for (int y = 18; y < 26; y++) {
@@ -314,41 +304,12 @@ g_stats.packets_received = 0;
 g_stats.frames_decoded = 0;
 }
 if (g_cur_provider == "GeForce NOW") {
-// Payload oficial NVIDIA CloudMatch v2 para iniciar jogo da Epic Games Store
-char payload[1024];
-snprintf(payload, sizeof(payload),
-"{"
-""sessionRequestData":{"
-""appId":"%s","
-""internalTitle":"%s","
-""availableSupportedControllers":[1],"
-""networkTestSessionId":"vita-cloud-01","
-""parentSessionId":null,"
-""clientIdentification":"GFN-PC","
-""deviceHashId":"psvita-epic-cloud-001","
-""clientVersion":"30.0","
-""sdkVersion":"1.0","
-""streamerVersion":1,"
-""clientPlatformName":"windows","
-""clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"
-""useOps":true,"
-""audioMode":2,"
-""metaData":[{"key":"SubSessionId","value":"epic-%s"}],"
-""sdrSettings":null,"
-""surroundAudioInfo":null,"
-""remoteControllersBitmap":1,"
-""clientTimezoneOffset":-10800,"
-""enhancedStreamMode":1,"
-""appLaunchMode":1,"
-""secureRTSPSupported":false,"
-""partnerCustomData":"epic:%s""
-"}"
-"}",
-g_cur_app_name.c_str(),
-g_cur_title.c_str(),
-g_cur_app_name.c_str(),
-g_cur_app_name.c_str()
-);
+std::string payload = std::string(R"({"sessionRequestData":{"appId":")") + g_cur_app_name +
+R"(","internalTitle":")" + g_cur_title +
+R"(","availableSupportedControllers":[1],"networkTestSessionId":"vita-cloud-01","parentSessionId":null,"clientIdentification":"GFN-PC","deviceHashId":"psvita-epic-cloud-001","clientVersion":"30.0","sdkVersion":"1.0","streamerVersion":1,"clientPlatformName":"windows","clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"useOps":true,"audioMode":2,"metaData":[{"key":"SubSessionId","value":"epic-)" +
+g_cur_app_name +
+R"("}],"sdrSettings":null,"surroundAudioInfo":null,"remoteControllersBitmap":1,"clientTimezoneOffset":-10800,"enhancedStreamMode":1,"appLaunchMode":1,"secureRTSPSupported":false,"partnerCustomData":"epic:)" +
+g_cur_app_name + R"("}})";
 std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
 std::string res = http_json_call(
 "nvidiagrid.net",
@@ -370,7 +331,6 @@ g_stats.state = CLOUD_STATE_ERROR;
 g_stats.status_text = "Token GeForce NOW expirado ou servidor ocupado. Renove na aba CONTA EPIC.";
 }
 } else {
-// Loop de polling da fila e negociacao WebRTC
 while (g_worker_running) {
 std::string poll_url = "nvidiagrid.net" + g_session_id;
 std::string poll_res = http_json_call(poll_url, "GET", "", auth);
@@ -393,8 +353,7 @@ sceKernelDelayThread(2000 * 1000);
 }
 }
 } else {
-// Fluxo xCloud (Fortnite gratuito na nuvem)
-std::string body = R"{"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]}";
+std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
 std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
 std::string res = http_json_call(
 "xboxlive.com",
@@ -412,7 +371,6 @@ g_stats.state = CLOUD_STATE_STREAMING;
 g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
 }
 }
-// Abre socket UDP de baixa latencia para envio de controles a 60Hz e recepcao RTP
 g_udp_sock = sceNetSocket("CloudMediaUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
 int nonblock = 1;
 if (g_udp_sock >= 0) {
@@ -432,12 +390,10 @@ uint32_t tick = 0;
 while (g_worker_running) {
 tick++;
 bool has_remote = (!g_server_ip.empty() && g_udp_sock >= 0);
-// 1. Envia estado dos controles do PS Vita a 60Hz
 if (has_remote) {
 size_t pkt_len = 0;
 build_vita_input_packet(input_pkt, pkt_len);
 sceNetSendto(g_udp_sock, input_pkt, pkt_len, 0, (SceNetSockaddr*)&remote_addr, sizeof(remote_addr));
-// 2. Recebe pacotes RTP de video H.264 / audio Opus
 SceNetSockaddrIn from_addr;
 unsigned int from_len = sizeof(from_addr);
 int rlen = sceNetRecvfrom(g_udp_sock, rx_buf, sizeof(rx_buf), 0, (SceNetSockaddr*)&from_addr, &from_len);
@@ -448,13 +404,12 @@ g_stats.frames_decoded = g_stats.packets_received / 8;
 }
 }
 render_stream_telemetry_overlay(tick, has_remote);
-sceKernelDelayThread(16666); // ~60 FPS
+sceKernelDelayThread(16666);
 }
 if (g_udp_sock >= 0) {
 sceNetSocketClose(g_udp_sock);
 g_udp_sock = -1;
 }
-// Encerra sessao no servidor GeForce NOW ao sair
 if (!g_session_id.empty() && g_cur_provider == "GeForce NOW") {
 std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
 http_json_call("nvidiagrid.net" + g_session_id, "DELETE", "", auth);
