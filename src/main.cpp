@@ -325,7 +325,6 @@ return json.substr(q1 + 1, q2 - q1 - 1);
 // 100% compativel com qualquer camera Android e iPhone
 // =========================================================================
 static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
-static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
     uint8_t z = 0;
     for (int i = 7; i >= 0; i--) {
         z = (uint8_t)((z << 1) ^ ((z >> 7) * 0x11D));
