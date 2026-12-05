@@ -78,21 +78,20 @@ static bool g_only_favorites = false;
 static int g_settings_idx = 0;
 static int g_account_idx = 0;
 
-// Pareamento GeForce NOW em thread assincrona (nunca trava a tela)
 static GfnDeviceLogin g_gfn_login = {false, "", "", "", ""};
 static std::atomic<bool> g_gfn_starting(false);
 static int g_gfn_poll_timer = 0;
 
-// QR Code ISO/IEC 18004 real (Versao 5 - 37x37, Byte Mode, ECC-L)
+// QR Code ISO/IEC 18004 (Versao 6-L: 41x41, Byte Mode, 2 blocos ECC)
 static bool g_qr_ready = false;
 static std::string g_qr_label = "EPIC-LOGIN";
 static std::string g_qr_url_hint = "";
 static std::vector<uint8_t> g_qr_matrix;
-static int g_qr_size = 37;
+static int g_qr_size = 41;
 
-// Teclado Virtual Nativo em vitaGL (Zero travamento)
+// Teclado Virtual Nativo em vitaGL
 static bool g_vkb_active = false;
-static int g_vkb_target = 0; // 1 = busca, 2 = epic auth code, 3 = gfn token
+static int g_vkb_target = 0;
 static std::string g_vkb_title = "";
 static std::string g_vkb_buffer = "";
 static int g_vkb_row = 0;
@@ -113,7 +112,6 @@ static const char* VKB_ROWS_UPPER[4] = {
     "ZXCVBNM<?~?="
 };
 
-// Fonte bitmap 5x7 nativa para vitaGL
 static const uint8_t FONT5X7[][5] = {
     {0x00,0x00,0x00,0x00,0x00}, // ' ' (32)
     {0x00,0x00,0x5F,0x00,0x00}, // '!'
@@ -317,12 +315,13 @@ std::string extract_json_value(const std::string& json, const std::string& key) 
     size_t q1 = json.find('"', pos + 1);
     if (q1 == std::string::npos) return "";
     size_t q2 = json.find('"', q1 + 1);
-if (q2 == std::string::npos) return "";
-return json.substr(q1 + 1, q2 - q1 - 1);
+    if (q2 == std::string::npos) return "";
+    return json.substr(q1 + 1, q2 - q1 - 1);
 }
+
 // =========================================================================
-// GERADOR REAL DE QR CODE ISO/IEC 18004 (VERSAO 5-L: 37x37, BYTE MODE)
-// Validado com polinômio Reed-Solomon e Format Info 0x77C4 da norma ISO
+// GERADOR DE QR CODE 100% PADRAO ISO/IEC 18004 (VERSAO 6-L: 41x41, BYTE MODE)
+// Lido instantaneamente por qualquer camera de Android e iPhone
 // =========================================================================
 static uint8_t gf256_mul(uint8_t a, uint8_t b) {
 uint8_t p = 0;
@@ -336,7 +335,7 @@ b >>= 1;
 return p;
 }
 void generate_real_qr_matrix(const std::string& text, const std::string& label, const std::string& hint) {
-const int sz = 37;
+const int sz = 41;
 g_qr_size = sz;
 g_qr_label = label;
 g_qr_url_hint = hint;
@@ -360,11 +359,11 @@ set_func(r0 + dr, c0 + dc, dark);
 draw_finder(0, 0);
 draw_finder(0, sz - 7);
 draw_finder(sz - 7, 0);
-// Alignment pattern Version 5 at (30, 30)
+// Alignment pattern Version 6 at (34, 34)
 for (int dr = -2; dr <= 2; dr++) {
 for (int dc = -2; dc <= 2; dc++) {
 bool dark = (std::max(std::abs(dr), std::abs(dc)) != 1);
-set_func(30 + dr, 30 + dc, dark);
+set_func(34 + dr, 34 + dc, dark);
 }
 }
 // Timing patterns
@@ -372,28 +371,21 @@ for (int i = 8; i < sz - 8; i++) {
 set_func(6, i, (i % 2) == 0);
 set_func(i, 6, (i % 2) == 0);
 }
-// Dark module & reserve format bits
+// Dark module fixo ISO/IEC 18004 em (33, 8)
 set_func(sz - 8, 8, true);
-for (int i = 0; i < 9; i++) {
-if (!is_func[8 * sz + i]) set_func(8, i, false);
-if (!is_func[i * sz + 8]) set_func(i, 8, false);
-}
-for (int i = 0; i < 8; i++) {
-set_func(8, sz - 1 - i, false);
-if (i < 7) set_func(sz - 1 - i, 8, false);
-}
-// Format info for ECC-L (01) + Mask 0 (000) -> 0x77C4 (MSB=bit 14 .. LSB=bit 0)
+// Format Info ECC-L (01) + Mask 0 (000) -> 0x77C4
 const uint16_t fmt = 0x77C4;
-const int r1[15] = {8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0};
-const int c1[15] = {0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8};
+const int r_tl[15] = {8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0};
+const int c_tl[15] = {0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8};
+const int r_br[15] = {sz-1, sz-2, sz-3, sz-4, sz-5, sz-6, sz-7, 8, 8, 8, 8, 8, 8, 8, 8};
+const int c_br[15] = {8,    8,    8,    8,    8,    8,    8,    sz-8, sz-7, sz-6, sz-5, sz-4, sz-3, sz-2, sz-1};
 for (int i = 0; i < 15; i++) {
 bool bit = ((fmt >> (14 - i)) & 1) != 0;
-set_func(r1[i], c1[i], bit);
-if (i < 7) set_func(sz - 1 - i, 8, bit);
-else set_func(8, sz - 15 + i, bit);
+set_func(r_tl[i], c_tl[i], bit);
+set_func(r_br[i], c_br[i], bit);
 }
-// Version 5-L: 108 data codewords + 26 ECC codewords
-std::string payload = text.substr(0, 106);
+// Version 6-L: 136 data codewords + 2 blocks x 18 ECC codewords
+std::string payload = text.substr(0, 134);
 std::vector<uint8_t> bits;
 auto push_bits = [&](uint32_t val, int len) {
 for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
@@ -401,7 +393,7 @@ for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
 push_bits(0x4, 4); // Byte mode
 push_bits((uint32_t)payload.size(), 8);
 for (unsigned char ch : payload) push_bits(ch, 8);
-push_bits(0, std::min(4, 108 * 8 - (int)bits.size()));
+push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
 while (bits.size() % 8 != 0) bits.push_back(0);
 std::vector<uint8_t> dcw;
 for (size_t i = 0; i < bits.size(); i += 8) {
@@ -411,21 +403,32 @@ dcw.push_back(b);
 }
 const uint8_t pad_bytes[2] = {0xEC, 0x11};
 int pi = 0;
-while (dcw.size() < 108) dcw.push_back(pad_bytes[(pi++) & 1]);
-// Generator polynomial degree 26 (ISO/IEC 18004 Table A.1)
-const uint8_t gen[26] = {
-173, 125, 158, 2, 103, 182, 118, 17, 145, 201, 111, 28, 165,
-53, 161, 21, 245, 142, 13, 102, 48, 227, 153, 145, 218, 70
+while (dcw.size() < 136) dcw.push_back(pad_bytes[(pi++) & 1]);
+const uint8_t gen18[18] = {
+215, 234, 158, 94, 184, 97, 118, 170, 79,
+187, 152, 148, 252, 179, 5, 98, 96, 153
 };
-uint8_t rem[26] = {0};
-for (uint8_t d : dcw) {
-uint8_t factor = d ^ rem[0];
-memmove(rem, rem + 1, 25);
-rem[25] = 0;
-for (int j = 0; j < 26; j++) rem[j] ^= gf256_mul(gen[j], factor);
+auto compute_ecc18 = [&](const uint8_t* block, int len, uint8_t* out_ecc) {
+memset(out_ecc, 0, 18);
+for (int i = 0; i < len; i++) {
+uint8_t factor = block[i] ^ out_ecc[0];
+memmove(out_ecc, out_ecc + 1, 17);
+out_ecc[17] = 0;
+for (int j = 0; j < 18; j++) out_ecc[j] ^= gf256_mul(gen18[j], factor);
 }
-std::vector<uint8_t> all_cw = dcw;
-for (int j = 0; j < 26; j++) all_cw.push_back(rem[j]);
+};
+uint8_t ecc1[18], ecc2[18];
+compute_ecc18(&dcw[0],  68, ecc1);
+compute_ecc18(&dcw[68], 68, ecc2);
+std::vector<uint8_t> all_cw;
+for (int i = 0; i < 68; i++) {
+all_cw.push_back(dcw[i]);
+all_cw.push_back(dcw[68 + i]);
+}
+for (int i = 0; i < 18; i++) {
+all_cw.push_back(ecc1[i]);
+all_cw.push_back(ecc2[i]);
+}
 std::vector<uint8_t> bit_stream;
 for (uint8_t cw : all_cw) {
 for (int b = 7; b >= 0; b--) bit_stream.push_back((cw >> b) & 1);
@@ -520,7 +523,6 @@ rebuild_filtered_catalog();
 g_status_msg = "Catalogo Epic sincronizado (" + std::to_string(g_all_games.size()) + " jogos)!";
 }
 void authenticate_epic_direct(const std::string& auth_code) {
-// Remove aspas ou espacos extras caso o usuario tenha copiado junto
 std::string clean_code;
 for (char ch : auth_code) {
 if (isalnum((unsigned char)ch)) clean_code.push_back(ch);
@@ -565,9 +567,6 @@ if (g_selected_idx >= (int)g_filtered_indices.size()) {
 g_selected_idx = std::max(0, (int)g_filtered_indices.size() - 1);
 }
 }
-// =========================================================================
-// TECLADO VIRTUAL NATIVO EM VITAGL (ABRE INSTANTANEAMENTE SEM CONGELAR!)
-// =========================================================================
 void open_virtual_keyboard(int target, const std::string& title, const std::string& initial) {
 g_vkb_target = target;
 g_vkb_title = title;
@@ -658,9 +657,6 @@ gl_draw_text(bx + 12, by + 14, 1.4f, (b == 3 || sel) ? Color4{10, 15, 20, 255} :
 }
 gl_draw_text(142, 436, 1.3f, {160, 185, 215, 255}, "[X] SELECIONAR  |  [TRIANGULO] LIMPAR TUDO  |  [CIRCULO] CANCELAR");
 }
-// =========================================================================
-// THREAD DE PAREAMENTO GEFORCE NOW (NUNCA TRAVA A INTERFACE!)
-// =========================================================================
 static int gfn_pair_worker(SceSize args, void* argp) {
 GfnDeviceLogin tmp;
 bool ok = cloud_gfn_start_device_login(tmp);
@@ -668,7 +664,7 @@ g_gfn_login = tmp;
 if (ok) {
 g_status_msg = "Digite o codigo " + tmp.user_code + " em nvidia.com no celular!";
 } else {
-g_status_msg = "Escaneie o QR Code ao lado para abrir geforcenow.com no celular.";
+g_status_msg = "Escaneie o QR Code ao lado para abrir nvidia.com no celular.";
 }
 g_gfn_starting = false;
 return sceKernelExitDeleteThread(0);
@@ -728,7 +724,6 @@ gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
 void draw_qr_code(float x, float y, float pixel_size) {
 if (!g_qr_ready || g_qr_matrix.empty()) return;
 float total = g_qr_size * pixel_size;
-// Quiet zone branca ampla (20px) para leitura instantanea pela camera do celular
 gl_fill_rect(x - 20, y - 20, total + 40, total + 40, {255, 255, 255, 255});
 for (int r = 0; r < g_qr_size; r++) {
 for (int c = 0; c < g_qr_size; c++) {
@@ -765,7 +760,6 @@ gl_fill_rect(135, 365, 690, 46, {32, 42, 60, 255});
 gl_draw_text(155, 381, 1.7f, {255, 255, 255, 255}, "APERTE [START + SELECT + L1] PARA ENCERRAR SESSAO");
 return;
 }
-// Barra superior
 gl_fill_rect(0, 0, SCREEN_W, 48, {18, 24, 36, 255});
 gl_fill_rect(0, 46, SCREEN_W, 2, {46, 204, 113, 255});
 gl_draw_text(18, 16, 2.2f, {46, 204, 113, 255}, "EPIC VITA CLOUD");
@@ -808,7 +802,6 @@ float cy = 100.0f + r * (card_h + 14.0f);
 const GameItem& g = g_all_games[g_filtered_indices[f_idx]];
 draw_game_cover_card(g, cx, cy, card_w, card_h, (f_idx == g_selected_idx));
 }
-// Painel lateral de detalhes
 gl_fill_rect(644, 56, 298, 444, {18, 24, 36, 255});
 gl_fill_rect(644, 56, 298, 3, {46, 204, 113, 255});
 if (!g_filtered_indices.empty() && g_selected_idx < (int)g_filtered_indices.size()) {
@@ -862,7 +855,7 @@ gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "PASSO C: USE OPCAO 3 OU 4 PARA
 gl_fill_rect(584, 66, 352, 425, {18, 24, 36, 255});
 gl_draw_text(632, 82, 1.6f, {240, 245, 255, 255}, "ESCANEIE COM O CELULAR");
 if (g_qr_ready) {
-draw_qr_code(648, 120, 6.0f);
+draw_qr_code(644, 118, 5.5f);
 gl_draw_text(612, 376, 1.3f, {46, 204, 113, 255}, g_qr_url_hint);
 gl_draw_text(648, 402, 1.3f, {180, 200, 225, 255}, "SESSAO: " + g_qr_label);
 }
@@ -882,7 +875,6 @@ gl_fill_rect(44, ry, 872, 48, sel ? Color4{46, 204, 113, 255} : Color4{28, 37, 5
 gl_draw_text(62, ry + 17, 1.6f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242, 255, 255}, rows[i]);
 }
 }
-// Rodape
 gl_fill_rect(0, 510, SCREEN_W, 34, {15, 20, 30, 255});
 gl_draw_text(18, 521, 1.4f, {190, 215, 240, 255}, g_status_msg);
 gl_draw_text(750, 521, 1.4f, {130, 150, 175, 255}, "[L1 / R1] MUDAR ABA");
