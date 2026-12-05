@@ -868,8 +868,7 @@ gl_fill_rect(42, oy, 504, 38, sel ? Color4{46, 204, 113, 255} : Color4{28, 37, 5
 gl_draw_text(54, oy + 13, 1.4f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242, 255, 255}, opts[i]);
 }
 if (g_gfn_login.active) {
-gl_fill_rect(4
-2, 365, 504, 112, {24, 38, 52, 255});
+gl_fill_rect(42, 365, 504, 112, {24, 38, 52, 255});
 gl_draw_text(54, 378, 1.5f, {241, 196, 15, 255}, "ACESSE NO CELULAR: nvidia.com");
 gl_draw_text(54, 405, 2.6f, {46, 204, 113, 255}, "CODIGO: " + g_gfn_login.user_code);
 gl_draw_text(54, 445, 1.3f, {200, 215, 235, 255}, "AGUARDANDO CONFIRMACAO AUTOMATICA NO VITA...");
