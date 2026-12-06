@@ -85,7 +85,7 @@ static std::atomic<bool> g_gfn_starting(false);
 static std::atomic<bool> g_gfn_polling(false);
 static int g_gfn_poll_timer = 0;
 
-// QR Code ISO/IEC 18004 real (Versao 6 - 41x41, Byte Mode, ECC-L)
+// QR Code ISO/IEC 18004 real (via qrcodegen)
 static bool g_qr_ready = false;
 static std::string g_qr_label = "EPIC-LOGIN";
 static std::string g_qr_url_hint = "";
@@ -183,31 +183,23 @@ static const uint8_t FONT5X7[][5] = {
     {0x40,0x40,0x40,0x40,0x40}, // '_'
 };
 
-// Construtor seguro de URLs (evita truncamento ao colar no navegador)
+// Construtor seguro de URLs completas
 static std::string make_epic_login_url() {
-    std::string u = "https://";
-    u += "https://epicgames.com";
-    u += "?clientId=34a02cf8f4414e29b15921876da36f9a&responseType=code";
-    return u;
+    return "https://epicgames.com";
 }
 
 static std::string make_epic_token_url() {
-    std::string u = "https://";
-    u += "https://epicgames.com";
-    return u;
+    return "https://epicgames.com";
 }
 
 static std::string make_epic_library_url() {
-    std::string u = "https://";
-    u += "https://epicgames.com";
-    return u;
+    return "https://epicgames.com";
 }
 
 static std::string make_gfn_link_url(const std::string& custom_base = "", const std::string& code = "") {
     std::string u = custom_base;
     if (u.empty()) {
-        u = "https://";
-        u += "https://nvidia.com";
+        u = "https://nvidia.com";
     } else if (u.find("http://") != 0 && u.find("https://") != 0) {
         u = std::string("https://") + u;
     }
@@ -322,11 +314,11 @@ std::string vita_https_request(const std::string& url, const std::string& method
 
     int m = (method == "POST") ? SCE_HTTP_METHOD_POST : SCE_HTTP_METHOD_GET;
     int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
-if (req >= 0) {
-if (!auth_header.empty()) {
-sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-}
-if (method == "POST") {
+    if (req >= 0) {
+        if (!auth_header.empty()) {
+            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+        }
+        if (method == "POST") {
 sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
 }
 int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
@@ -356,212 +348,20 @@ if (q2 == std::string::npos) return "";
 return json.substr(q1 + 1, q2 - q1 - 1);
 }
 // =========================================================================
-// GERADOR DE QR CODE ISO/IEC 18004 (VERSAO 6-L REAL: 41x41, ATE 134 BYTES)
+// GERADOR DE QR CODE ISO/IEC 18004 REAL VIA QRCODEGEN (NAYUKI)
 // 100% valido e legivel por qualquer camera Android e iPhone
 // =========================================================================
-static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
-uint8_t z = 0;
-for (int i = 7; i >= 0; i--) {
-z = (uint8_t)((z << 1) ^ ((z >> 7) * 0x11D));
-z ^= ((y >> i) & 1) * x;
-}
-return z;
-}
-static void qr_draw_format_bits(std::vector<uint8_t>& mat, int sz, int mask_id) {
-// Nivel ECC-L (01) + mask_id (3 bits) -> BCH(15,5) + mascara 0x5412
-uint32_t data = (1u << 3) | (uint32_t)(mask_id & 7);
-uint32_t rem = data;
-for (int i = 0; i < 10; i++) {
-rem = (rem << 1) ^ (((rem >> 9) & 1) * 0x537);
-}
-uint32_t bits = ((data << 10) | rem) ^ 0x5412;
-for (int i = 0; i <= 5; i++) mat[8 * sz + i] = ((bits >> i) & 1) ? 1 : 0;
-mat[8 * sz + 7] = ((bits >> 6) & 1) ? 1 : 0;
-mat[8 * sz + 8] = ((bits >> 7) & 1) ? 1 : 0;
-mat[7 * sz + 8] = ((bits >> 8) & 1) ? 1 : 0;
-for (int i = 9; i < 15; i++) mat[(14 - i) * sz + 8] = ((bits >> i) & 1) ? 1 : 0;
-for (int i = 0; i < 8; i++) mat[8 * sz + (sz - 1 - i)] = ((bits >> i) & 1) ? 1 : 0;
-for (int i = 8; i < 15; i++) mat[(sz - 15 + i) * sz + 8] = ((bits >> i) & 1) ? 1 : 0;
-mat[(sz - 8) * sz + 8] = 1;
-}
-static int qr_calc_penalty(const std::vector<uint8_t>& mat, int sz) {
-int penalty = 0;
-// Regra 1: linhas e colunas consecutivas
-for (int r = 0; r < sz; r++) {
-int run_h = 1, run_v = 1;
-for (int c = 1; c < sz; c++) {
-if (mat[r * sz + c] == mat[r * sz + c - 1]) {
-run_h++;
-if (run_h == 5) penalty += 3;
-else if (run_h > 5) penalty += 1;
-} else {
-run_h = 1;
-}
-if (mat[c * sz + r] == mat[(c - 1) * sz + r]) {
-run_v++;
-if (run_v == 5) penalty += 3;
-else if (run_v > 5) penalty += 1;
-} else {
-run_v = 1;
-}
-}
-}
-// Regra 2: blocos 2x2
-for (int r = 0; r < sz - 1; r++) {
-for (int c = 0; c < sz - 1; c++) {
-uint8_t v = mat[r * sz + c];
-if (v == mat[r * sz + c + 1] && v == mat[(r + 1) * sz + c] && v == mat[(r + 1) * sz + c + 1]) {
-penalty += 3;
-}
-}
-}
-return penalty;
-}
 void generate_real_qr_matrix(const std::string& text, const std::string& session_id, const std::string& footer) {
-    qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(text.c_str(), qrcodegen::QrCode::Ecc::LOW);
-    g_qr_size = qr.getSize();
-    g_qr_matrix.assign(g_qr_size * g_qr_size, 0);
-    for (int y = 0; y < g_qr_size; y++) {
-        for (int x = 0; x < g_qr_size; x++) {
-            g_qr_matrix[y * g_qr_size + x] = qr.getModule(x, y) ? 1 : 0;
-        }
-    }
-    g_qr_label = session_id;
-    g_qr_url_hint = footer;
-}
-};
-// 1. Timing patterns
-for (int i = 0; i < sz; i++) {
-set_func(6, i, (i % 2) == 0);
-set_func(i, 6, (i % 2) == 0);
-}
-// 2. Alignment patterns (Versao 6: {6, 20, 34})
-const int apos[3] = {6, 20, 34};
-for (int i = 0; i < 3; i++) {
-for (int j = 0; j < 3; j++) {
-if ((i == 0 && j == 0) || (i == 0 && j == 2) || (i == 2 && j == 0)) continue;
-for (int dy = -2; dy <= 2; dy++) {
-for (int dx = -2; dx <= 2; dx++) {
-set_func(apos[i] + dy, apos[j] + dx, std::max(std::abs(dx), std::abs(dy)) != 1);
+qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(text.c_str(), qrcodegen::QrCode::Ecc::LOW);
+g_qr_size = qr.getSize();
+g_qr_matrix.assign(g_qr_size * g_qr_size, 0);
+for (int y = 0; y < g_qr_size; y++) {
+for (int x = 0; x < g_qr_size; x++) {
+g_qr_matrix[y * g_qr_size + x] = qr.getModule(x, y) ? 1 : 0;
 }
 }
-}
-}
-// 3. Finder patterns + separadores brancos
-auto draw_finder = [&](int r0, int c0) {
-for (int dy = -1; dy <= 7; dy++) {
-for (int dx = -1; dx <= 7; dx++) {
-int dist = std::max(std::abs(dx - 3), std::abs(dy - 3));
-set_func(r0 + dy, c0 + dx, dist != 2 && dist != 4);
-}
-}
-};
-draw_finder(0, 0);
-draw_finder(0, sz - 7);
-draw_finder(sz - 7, 0);
-// 4. Reservar area de formato
-for (int i = 0; i <= 8; i++) {
-is_func[8 * sz + i] = 1;
-is_func[i * sz + 8] = 1;
-}
-for (int i = 0; i < 8; i++) {
-is_func[8 * sz + (sz - 1 - i)] = 1;
-is_func[(sz - 1 - i) * sz + 8] = 1;
-}
-// 5. Codificar payload em Byte Mode (Versao 6-L: 136 bytes de dados = 2 blocos de 68)
-std::string payload = text.substr(0, 134);
-std::vector<uint8_t> bits;
-auto push_bits = [&](uint32_t val, int len) {
-for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
-};
-push_bits(0x4, 4); // Modo Byte (0100)
-push_bits((uint32_t)payload.size(), 8);
-for (unsigned char ch : payload) push_bits(ch, 8);
-push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
-while (bits.size() % 8 != 0) bits.push_back(0);
-std::vector<uint8_t> dcw;
-for (size_t i = 0; i < bits.size(); i += 8) {
-uint8_t b = 0;
-for (int j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
-dcw.push_back(b);
-}
-const uint8_t pad[2] = {0xEC, 0x11};
-for (int pi = 0; dcw.size() < 136; pi++) dcw.push_back(pad[pi & 1]);
-// 6. Reed-Solomon ECC (grau 15 - Versao 6-L: 15 bytes ECC por bloco)
-const uint8_t iso_gen15[15] = {
-8, 183, 61, 91, 202, 37, 51, 58, 58, 237, 140, 124, 5, 99, 105
-};
-auto calc_rs = [&](const uint8_t* data, int len, uint8_t* rem) {
-memset(rem, 0, 15);
-for (int i = 0; i < len; i++) {
-uint8_t factor = data[i] ^ rem[0];
-memmove(rem, rem + 1, 14);
-rem[14] = 0;
-for (int j = 0; j < 15; j++) rem[j] ^= qr_gf_mul(iso_gen15[j], factor);
-}
-};
-uint8_t ecc1[15], ecc2[15];
-calc_rs(&dcw[0],  68, ecc1);
-calc_rs(&dcw[68], 68, ecc2);
-// Intercalar blocos (68+68 dados + 15+15 ECC = 166 codewords)
-std::vector<uint8_t> all_cw;
-all_cw.reserve(166);
-for (int i = 0; i < 68; i++) {
-all_cw.push_back(dcw[i]);
-all_cw.push_back(dcw[68 + i]);
-}
-for (int i = 0; i < 15; i++) {
-all_cw.push_back(ecc1[i]);
-all_cw.push_back(ecc2[i]);
-}
-// 7. Testar as 8 mascaras ISO/IEC 18004 e escolher a de menor penalidade
-int best_mask = 0;
-int best_penalty = 1000000000;
-std::vector<uint8_t> best_mat;
-for (int mask = 0; mask < 8; mask++) {
-std::vector<uint8_t> cand = base_mat;
-size_t i_bit = 0;
-size_t total_bits = all_cw.size() * 8;
-for (int right = sz - 1; right >= 1; right -= 2) {
-if (right == 6) right = 5;
-for (int vert = 0; vert < sz; vert++) {
-for (int j = 0; j < 2; j++) {
-int x = right - j;
-bool upward = ((right + 1) & 2) == 0;
-int y = upward ? (sz - 1 - vert) : vert;
-if (!is_func[y * sz + x]) {
-bool dark = false;
-if (i_bit < total_bits) {
-dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
-i_bit++;
-}
-bool inv = false;
-switch (mask) {
-case 0: inv = ((y + x) % 2) == 0; break;
-case 1: inv = (y % 2) == 0; break;
-case 2: inv = (x % 3) == 0; break;
-case 3: inv = ((y + x) % 3) == 0; break;
-case 4: inv = (((y / 2) + (x / 3)) % 2) == 0; break;
-case 5: inv = (((y * x) % 2) + ((y * x) % 3)) == 0; break;
-case 6: inv = ((((y * x) % 2) + ((y * x) % 3)) % 2) == 0; break;
-case 7: inv = ((((y + x) % 2) + ((y * x) % 3)) % 2) == 0; break;
-}
-if (inv) dark = !dark;
-cand[y * sz + x] = dark ? 1 : 0;
-}
-}
-}
-}
-qr_draw_format_bits(cand, sz, mask);
-int pen = qr_calc_penalty(cand, sz);
-if (pen < best_penalty) {
-best_penalty = pen;
-best_mask = mask;
-best_mat = std::move(cand);
-}
-}
-(void)best_mask;
-g_qr_matrix = std::move(best_mat);
+g_qr_label = session_id;
+g_qr_url_hint = footer;
 g_qr_ready = true;
 }
 void init_default_epic_cloud_catalog() {
@@ -857,7 +657,6 @@ gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
 void draw_qr_code(float x, float y, float pixel_size) {
 if (!g_qr_ready || g_qr_matrix.empty()) return;
 float total = g_qr_size * pixel_size;
-// Quiet zone obrigatoria de pelo menos 4 modulos (4 * 5px = 20px)
 float quiet = pixel_size * 4.0f;
 gl_fill_rect(x - quiet, y - quiet, total + quiet * 2.0f, total + quiet * 2.0f, {255, 255, 255, 255});
 for (int r = 0; r < g_qr_size; r++) {
@@ -990,7 +789,10 @@ gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "LOGAR AUTOMATICAMENTE NO GEFOR
 gl_fill_rect(584, 66, 352, 425, {18, 24, 36, 255});
 gl_draw_text(632, 82, 1.6f, {240, 245, 255, 255}, "ESCANEIE COM O CELULAR");
 if (g_qr_ready) {
-draw_qr_code(657, 122, 5.0f);
+float px_sz = (g_qr_size > 33) ? 4.5f : 5.5f;
+float qr_px = g_qr_size * px_sz;
+float qx = 584.0f + (352.0f - qr_px) * 0.5f;
+draw_qr_code(qx, 122.0f, px_sz);
 gl_draw_text(612, 364, 1.3f, {46, 204, 113, 255}, g_qr_url_hint);
 gl_draw_text(648, 390, 1.3f, {180, 200, 225, 255}, "SESSAO: " + g_qr_label);
 }
