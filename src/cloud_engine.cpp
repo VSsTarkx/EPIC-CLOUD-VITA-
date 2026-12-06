@@ -169,17 +169,18 @@ void cloud_engine_shutdown() {
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = true;
-    out_login.verification_url = "https://nvidia.com";
+       out_login.verification_url = "https://nvidia.com";
     out_login.status_text = "Solicitando codigo de pareamento NVIDIA GeForce NOW...";
 
-    std::string body = "client_id=259029755342921728&scope=openid+profile+email+offline_access&response_type=device_code";
+    std::string body = "client_id=q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U&scope=openid%20consent%20email%20tk_client%20age";
     std::string res = http_json_call(
-        "https://nvidia.com",
+        "https://login.nvidia.com/device/authorize",
         "POST",
-        body,
         "",
-        "application/x-www-form-urlencoded"
+        body,
+        "application/x-www-form-urlencoded",
     );
+
 
     std::string ucode = json_get_str(res, "user_code");
     std::string dcode = json_get_str(res, "device_code");
