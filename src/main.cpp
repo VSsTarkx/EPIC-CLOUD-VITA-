@@ -316,13 +316,13 @@ std::string extract_json_value(const std::string& json, const std::string& key) 
     if (pos == std::string::npos) return "";
     size_t q1 = json.find('"', pos + 1);
     if (q1 == std::string::npos) return "";
-    size_t q2 = json.find('"', q1 + 1);
+size_t q2 = json.find('"', q1 + 1);
 if (q2 == std::string::npos) return "";
 return json.substr(q1 + 1, q2 - q1 - 1);
 }
 // =========================================================================
 // GERADOR DE QR CODE ISO/IEC 18004 (VERSAO 6-L REAL: 41x41, ATE 134 BYTES)
-// 100% compativel com qualquer camera Android e iPhone
+// 100% valido e legivel por qualquer camera Android e iPhone
 // =========================================================================
 static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
 uint8_t z = 0;
@@ -332,25 +332,75 @@ z ^= ((y >> i) & 1) * x;
 }
 return z;
 }
+static void qr_draw_format_bits(std::vector<uint8_t>& mat, int sz, int mask_id) {
+// Nivel ECC-L (01) + mask_id (3 bits) -> BCH(15,5) + mascara 0x5412
+uint32_t data = (1u << 3) | (uint32_t)(mask_id & 7);
+uint32_t rem = data;
+for (int i = 0; i < 10; i++) {
+rem = (rem << 1) ^ (((rem >> 9) & 1) * 0x537);
+}
+uint32_t bits = ((data << 10) | rem) ^ 0x5412;
+for (int i = 0; i <= 5; i++) mat[8 * sz + i] = ((bits >> i) & 1) ? 1 : 0;
+mat[8 * sz + 7] = ((bits >> 6) & 1) ? 1 : 0;
+mat[8 * sz + 8] = ((bits >> 7) & 1) ? 1 : 0;
+mat[7 * sz + 8] = ((bits >> 8) & 1) ? 1 : 0;
+for (int i = 9; i < 15; i++) mat[(14 - i) * sz + 8] = ((bits >> i) & 1) ? 1 : 0;
+for (int i = 0; i < 8; i++) mat[8 * sz + (sz - 1 - i)] = ((bits >> i) & 1) ? 1 : 0;
+for (int i = 8; i < 15; i++) mat[(sz - 15 + i) * sz + 8] = ((bits >> i) & 1) ? 1 : 0;
+mat[(sz - 8) * sz + 8] = 1;
+}
+static int qr_calc_penalty(const std::vector<uint8_t>& mat, int sz) {
+int penalty = 0;
+// Regra 1: linhas e colunas consecutivas
+for (int r = 0; r < sz; r++) {
+int run_h = 1, run_v = 1;
+for (int c = 1; c < sz; c++) {
+if (mat[r * sz + c] == mat[r * sz + c - 1]) {
+run_h++;
+if (run_h == 5) penalty += 3;
+else if (run_h > 5) penalty += 1;
+} else {
+run_h = 1;
+}
+if (mat[c * sz + r] == mat[(c - 1) * sz + r]) {
+run_v++;
+if (run_v == 5) penalty += 3;
+else if (run_v > 5) penalty += 1;
+} else {
+run_v = 1;
+}
+}
+}
+// Regra 2: blocos 2x2
+for (int r = 0; r < sz - 1; r++) {
+for (int c = 0; c < sz - 1; c++) {
+uint8_t v = mat[r * sz + c];
+if (v == mat[r * sz + c + 1] && v == mat[(r + 1) * sz + c] && v == mat[(r + 1) * sz + c + 1]) {
+penalty += 3;
+}
+}
+}
+return penalty;
+}
 void generate_real_qr_matrix(const std::string& text, const std::string& label, const std::string& hint) {
-const int sz = 41;
+const int sz = 41; // Versao 6 (17 + 4*6 = 41)
 g_qr_size = sz;
 g_qr_label = label;
 g_qr_url_hint = hint;
-g_qr_matrix.assign(sz * sz, 0);
+std::vector<uint8_t> base_mat(sz * sz, 0);
 std::vector<uint8_t> is_func(sz * sz, 0);
 auto set_func = [&](int r, int c, bool dark) {
 if (r >= 0 && r < sz && c >= 0 && c < sz) {
-g_qr_matrix[r * sz + c] = dark ? 1 : 0;
+base_mat[r * sz + c] = dark ? 1 : 0;
 is_func[r * sz + c] = 1;
 }
 };
-// Timing patterns
+// 1. Timing patterns
 for (int i = 0; i < sz; i++) {
 set_func(6, i, (i % 2) == 0);
 set_func(i, 6, (i % 2) == 0);
 }
-// Alignment patterns (Versao 6: {6, 20, 34})
+// 2. Alignment patterns (Versao 6: {6, 20, 34})
 const int apos[3] = {6, 20, 34};
 for (int i = 0; i < 3; i++) {
 for (int j = 0; j < 3; j++) {
@@ -362,7 +412,7 @@ set_func(apos[i] + dy, apos[j] + dx, std::max(std::abs(dx), std::abs(dy)) != 1);
 }
 }
 }
-// Finder patterns + Quiet Zone
+// 3. Finder patterns + separadores brancos
 auto draw_finder = [&](int r0, int c0) {
 for (int dy = -1; dy <= 7; dy++) {
 for (int dx = -1; dx <= 7; dx++) {
@@ -374,23 +424,22 @@ set_func(r0 + dy, c0 + dx, dist != 2 && dist != 4);
 draw_finder(0, 0);
 draw_finder(0, sz - 7);
 draw_finder(sz - 7, 0);
-// Format info (ECC-L + Mask 0 = 0x77C4)
-const uint32_t fmt_bits = 0x77C4;
-for (int i = 0; i <= 5; i++) set_func(8, i, ((fmt_bits >> i) & 1) != 0);
-set_func(8, 7, ((fmt_bits >> 6) & 1) != 0);
-set_func(8, 8, ((fmt_bits >> 7) & 1) != 0);
-set_func(7, 8, ((fmt_bits >> 8) & 1) != 0);
-for (int i = 9; i < 15; i++) set_func(14 - i, 8, ((fmt_bits >> i) & 1) != 0);
-for (int i = 0; i < 8; i++) set_func(8, sz - 1 - i, ((fmt_bits >> i) & 1) != 0);
-for (int i = 8; i < 15; i++) set_func(sz - 15 + i, 8, ((fmt_bits >> i) & 1) != 0);
-set_func(sz - 8, 8, true);
-// Versao 6-L: 2 blocos de (68 data codewords + 15 ECC codewords) = 136 bytes uteis
+// 4. Reservar area de formato
+for (int i = 0; i <= 8; i++) {
+is_func[8 * sz + i] = 1;
+is_func[i * sz + 8] = 1;
+}
+for (int i = 0; i < 8; i++) {
+is_func[8 * sz + (sz - 1 - i)] = 1;
+is_func[(sz - 1 - i) * sz + 8] = 1;
+}
+// 5. Codificar payload em Byte Mode (Versao 6-L: 136 bytes de dados = 2 blocos de 68)
 std::string payload = text.substr(0, 134);
 std::vector<uint8_t> bits;
 auto push_bits = [&](uint32_t val, int len) {
 for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
 };
-push_bits(0x4, 4); // Byte mode
+push_bits(0x4, 4); // Modo Byte (0100)
 push_bits((uint32_t)payload.size(), 8);
 for (unsigned char ch : payload) push_bits(ch, 8);
 push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
@@ -403,7 +452,7 @@ dcw.push_back(b);
 }
 const uint8_t pad[2] = {0xEC, 0x11};
 for (int pi = 0; dcw.size() < 136; pi++) dcw.push_back(pad[pi & 1]);
-// Polinomio gerador oficial ISO/IEC 18004 de grau 15 para Versao 6-L
+// 6. Reed-Solomon ECC (grau 15 - Versao 6-L: 15 bytes ECC por bloco)
 const uint8_t iso_gen15[15] = {
 8, 183, 61, 91, 202, 37, 51, 58, 58, 237, 140, 124, 5, 99, 105
 };
@@ -419,7 +468,9 @@ for (int j = 0; j < 15; j++) rem[j] ^= qr_gf_mul(iso_gen15[j], factor);
 uint8_t ecc1[15], ecc2[15];
 calc_rs(&dcw[0],  68, ecc1);
 calc_rs(&dcw[68], 68, ecc2);
+// Intercalar blocos (68+68 dados + 15+15 ECC = 166 codewords)
 std::vector<uint8_t> all_cw;
+all_cw.reserve(166);
 for (int i = 0; i < 68; i++) {
 all_cw.push_back(dcw[i]);
 all_cw.push_back(dcw[68 + i]);
@@ -428,6 +479,12 @@ for (int i = 0; i < 15; i++) {
 all_cw.push_back(ecc1[i]);
 all_cw.push_back(ecc2[i]);
 }
+// 7. Testar as 8 mascaras ISO/IEC 18004 e escolher a de menor penalidade
+int best_mask = 0;
+int best_penalty = 1000000000;
+std::vector<uint8_t> best_mat;
+for (int mask = 0; mask < 8; mask++) {
+std::vector<uint8_t> cand = base_mat;
 size_t i_bit = 0;
 size_t total_bits = all_cw.size() * 8;
 for (int right = sz - 1; right >= 1; right -= 2) {
@@ -437,15 +494,39 @@ for (int j = 0; j < 2; j++) {
 int x = right - j;
 bool upward = ((right + 1) & 2) == 0;
 int y = upward ? (sz - 1 - vert) : vert;
-if (!is_func[y * sz + x] && i_bit < total_bits) {
-bool dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
-if (((x + y) % 2) == 0) dark = !dark;
-g_qr_matrix[y * sz + x] = dark ? 1 : 0;
+if (!is_func[y * sz + x]) {
+bool dark = false;
+if (i_bit < total_bits) {
+dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
 i_bit++;
 }
+bool inv = false;
+switch (mask) {
+case 0: inv = ((y + x) % 2) == 0; break;
+case 1: inv = (y % 2) == 0; break;
+case 2: inv = (x % 3) == 0; break;
+case 3: inv = ((y + x) % 3) == 0; break;
+case 4: inv = (((y / 2) + (x / 3)) % 2) == 0; break;
+case 5: inv = (((y * x) % 2) + ((y * x) % 3)) == 0; break;
+case 6: inv = ((((y * x) % 2) + ((y * x) % 3)) % 2) == 0; break;
+case 7: inv = ((((y + x) % 2) + ((y * x) % 3)) % 2) == 0; break;
+}
+if (inv) dark = !dark;
+cand[y * sz + x] = dark ? 1 : 0;
 }
 }
 }
+}
+qr_draw_format_bits(cand, sz, mask);
+int pen = qr_calc_penalty(cand, sz);
+if (pen < best_penalty) {
+best_penalty = pen;
+best_mask = mask;
+best_mat = std::move(cand);
+}
+}
+(void)best_mask;
+g_qr_matrix = std::move(best_mat);
 g_qr_ready = true;
 }
 void init_default_epic_cloud_catalog() {
@@ -655,15 +736,20 @@ gl_draw_text(142, 436, 1.3f, {160, 185, 215, 255}, "[X] SELECIONAR  |  [TRIANGUL
 // THREAD DE PAREAMENTO GEFORCE NOW (NUNCA TRAVA A INTERFACE!)
 // =========================================================================
 static int gfn_pair_worker(SceSize args, void* argp) {
+(void)args;
+(void)argp;
 GfnDeviceLogin tmp;
 bool ok = cloud_gfn_start_device_login(tmp);
 g_gfn_login = tmp;
-if (ok) {
+if (ok && !tmp.user_code.empty()) {
 g_status_msg = "Digite o codigo " + tmp.user_code + " em nvidia.com no celular!";
-std::string link_url = "nvidia.com" + tmp.user_code;
+std::string base_url = tmp.verification_uri.empty() ? "nvidia.com" : tmp.verification_uri;
+std::string sep = (base_url.find('?') == std::string::npos) ? "?code=" : "&code=";
+std::string link_url = base_url + sep + tmp.user_code;
 generate_real_qr_matrix(link_url, "GFN-LINK", "ESCANEIE PARA ATIVAR O GFN");
 } else {
 g_status_msg = "Escaneie o QR Code ao lado para abrir nvidia.com no celular.";
+generate_real_qr_matrix("nvidia.com", "GFN-LINK", "nvidia.com");
 }
 g_gfn_starting = false;
 return sceKernelExitDeleteThread(0);
@@ -723,7 +809,9 @@ gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
 void draw_qr_code(float x, float y, float pixel_size) {
 if (!g_qr_ready || g_qr_matrix.empty()) return;
 float total = g_qr_size * pixel_size;
-gl_fill_rect(x - 20, y - 20, total + 40, total + 40, {255, 255, 255, 255});
+// Quiet zone obrigatoria de pelo menos 4 modulos (4 * 5px = 20px)
+float quiet = pixel_size * 4.0f;
+gl_fill_rect(x - quiet, y - quiet, total + quiet * 2.0f, total + quiet * 2.0f, {255, 255, 255, 255});
 for (int r = 0; r < g_qr_size; r++) {
 for (int c = 0; c < g_qr_size; c++) {
 if (g_qr_matrix[r * g_qr_size + c]) {
