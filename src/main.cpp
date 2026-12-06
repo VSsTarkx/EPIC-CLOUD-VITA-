@@ -743,13 +743,13 @@ bool ok = cloud_gfn_start_device_login(tmp);
 g_gfn_login = tmp;
 if (ok && !tmp.user_code.empty()) {
 g_status_msg = "Digite o codigo " + tmp.user_code + " em nvidia.com no celular!";
-std::string base_url = tmp.verification_url.empty() ? "nvidia.com" : tmp.verification_url;
+std::string base_url = tmp.verification_url.empty() ? "https://nvidia.com" : tmp.verification_url;
 std::string sep = (base_url.find('?') == std::string::npos) ? "?code=" : "&code=";
 std::string link_url = base_url + sep + tmp.user_code;
 generate_real_qr_matrix(link_url, "GFN-LINK", "ESCANEIE PARA ATIVAR O GFN");
 } else {
 g_status_msg = "Escaneie o QR Code ao lado para abrir nvidia.com no celular.";
-generate_real_qr_matrix("nvidia.com", "GFN-LINK", "nvidia.com");
+generate_real_qr_matrix("https://nvidia.com", "GFN-LINK", "https://nvidia.com");
 }
 g_gfn_starting = false;
 return sceKernelExitDeleteThread(0);
@@ -758,7 +758,7 @@ void trigger_gfn_pairing_async() {
 if (g_gfn_starting) return;
 g_gfn_starting = true;
 g_status_msg = "Conectando aos servidores NVIDIA GeForce NOW...";
-generate_real_qr_matrix("nvidia.com", "GFN-LINK", "nvidia.com");
+generate_real_qr_matrix("https://nvidia.com", "GFN-LINK", "https://nvidia.com");
 SceUID th = sceKernelCreateThread("GfnPairWorker", gfn_pair_worker, 0x10000100, 0x10000, 0, 0, nullptr);
 if (th >= 0) sceKernelStartThread(th, 0, nullptr);
 else g_gfn_starting = false;
