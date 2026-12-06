@@ -78,9 +78,10 @@ static bool g_only_favorites = false;
 static int g_settings_idx = 0;
 static int g_account_idx = 0;
 
-// Pareamento GeForce NOW em thread assincrona (nunca trava a tela)
+// Pareamento GeForce NOW em threads assincronas (nunca trava a tela)
 static GfnDeviceLogin g_gfn_login = {false, "", "", "", ""};
 static std::atomic<bool> g_gfn_starting(false);
+static std::atomic<bool> g_gfn_polling(false);
 static int g_gfn_poll_timer = 0;
 
 // QR Code ISO/IEC 18004 real (Versao 6 - 41x41, Byte Mode, ECC-L)
@@ -181,6 +182,41 @@ static const uint8_t FONT5X7[][5] = {
     {0x40,0x40,0x40,0x40,0x40}, // '_'
 };
 
+// Construtor seguro de URLs (evita truncamento ao colar no navegador)
+static std::string make_epic_login_url() {
+    std::string u = "https://";
+    u += "https://epicgames.com";
+    u += "?clientId=34a02cf8f4414e29b15921876da36f9a&responseType=code";
+    return u;
+}
+
+static std::string make_epic_token_url() {
+    std::string u = "https://";
+    u += "https://epicgames.com";
+    return u;
+}
+
+static std::string make_epic_library_url() {
+    std::string u = "https://";
+    u += "https://epicgames.com";
+    return u;
+}
+
+static std::string make_gfn_link_url(const std::string& custom_base = "", const std::string& code = "") {
+    std::string u = custom_base;
+    if (u.empty()) {
+        u = "https://";
+        u += "https://nvidia.com";
+    } else if (u.find("http://") != 0 && u.find("https://") != 0) {
+        u = std::string("https://") + u;
+    }
+    if (!code.empty()) {
+        u += (u.find('?') == std::string::npos) ? "?code=" : "&code=";
+        u += code;
+    }
+    return u;
+}
+
 void gl_fill_rect(float x, float y, float w, float h, Color4 c) {
     glColor4ub(c.r, c.g, c.b, c.a);
     glBegin(GL_QUADS);
@@ -271,10 +307,10 @@ std::string vita_https_request(const std::string& url, const std::string& method
     int tpl = sceHttpCreateTemplate("EpicVitaCloud/2.0 (PSVita)", SCE_HTTP_VERSION_1_1, SCE_TRUE);
     if (tpl < 0) return "";
 
-    sceHttpSetResolveTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetConnectTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetSendTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetRecvTimeOut(tpl, 5 * 1000 * 1000);
+    sceHttpSetResolveTimeOut(tpl, 6 * 1000 * 1000);
+    sceHttpSetConnectTimeOut(tpl, 6 * 1000 * 1000);
+    sceHttpSetSendTimeOut(tpl, 6 * 1000 * 1000);
+    sceHttpSetRecvTimeOut(tpl, 6 * 1000 * 1000);
     sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
 
     int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
@@ -285,37 +321,35 @@ std::string vita_https_request(const std::string& url, const std::string& method
 
     int m = (method == "POST") ? SCE_HTTP_METHOD_POST : SCE_HTTP_METHOD_GET;
     int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
-    if (req >= 0) {
-        if (!auth_header.empty()) {
-            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-        if (method == "POST") {
-            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-
-        int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
-        if (ret >= 0) {
-            char buf[4096];
-            int read_bytes = 0;
-            while ((read_bytes = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
-                response.append(buf, read_bytes);
-            }
-        }
-        sceHttpDeleteRequest(req);
-    }
-    sceHttpDeleteConnection(conn);
-    sceHttpDeleteTemplate(tpl);
-    return response;
+if (req >= 0) {
+if (!auth_header.empty()) {
+sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
 }
-
+if (method == "POST") {
+sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+}
+int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
+if (ret >= 0) {
+char buf[4096];
+int read_bytes = 0;
+while ((read_bytes = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
+response.append(buf, read_bytes);
+}
+}
+sceHttpDeleteRequest(req);
+}
+sceHttpDeleteConnection(conn);
+sceHttpDeleteTemplate(tpl);
+return response;
+}
 std::string extract_json_value(const std::string& json, const std::string& key) {
-    std::string pattern = "\"" + key + "\"";
-    size_t pos = json.find(pattern);
-    if (pos == std::string::npos) return "";
-    pos = json.find(':', pos + pattern.size());
-    if (pos == std::string::npos) return "";
-    size_t q1 = json.find('"', pos + 1);
-    if (q1 == std::string::npos) return "";
+std::string pattern = """ + key + """;
+size_t pos = json.find(pattern);
+if (pos == std::string::npos) return "";
+pos = json.find(':', pos + pattern.size());
+if (pos == std::string::npos) return "";
+size_t q1 = json.find('"', pos + 1);
+if (q1 == std::string::npos) return "";
 size_t q2 = json.find('"', q1 + 1);
 if (q2 == std::string::npos) return "";
 return json.substr(q1 + 1, q2 - q1 - 1);
@@ -551,10 +585,7 @@ return;
 }
 g_status_msg = "Sincronizando biblioteca Epic Games diretamente via HTTPS...";
 std::string auth = std::string("Bearer ") + g_cfg.epic_token;
-std::string res = vita_https_request(
-"epicgames.com",
-"GET", "", auth
-);
+std::string res = vita_https_request(make_epic_library_url(), "GET", "", auth);
 if (res.find("records") == std::string::npos) {
 g_status_msg = "Biblioteca local carregada (Renove o Auth Code se necessario).";
 return;
@@ -606,10 +637,7 @@ return;
 g_status_msg = "Autenticando diretamente nos servidores Epic Games...";
 std::string basic_auth = "Basic MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjMTI3NTMxNGY4N2IyMjJhOTM2NzE2NzM3N2Q=";
 std::string body = "grant_type=authorization_code&code=" + clean_code;
-std::string res = vita_https_request(
-"epicgames.com",
-"POST", body, basic_auth
-);
+std::string res = vita_https_request(make_epic_token_url(), "POST", body, basic_auth);
 std::string token = extract_json_value(res, "access_token");
 std::string display = extract_json_value(res, "displayName");
 if (!token.empty()) {
@@ -733,7 +761,7 @@ gl_draw_text(bx + 12, by + 14, 1.4f, (b == 3 || sel) ? Color4{10, 15, 20, 255} :
 gl_draw_text(142, 436, 1.3f, {160, 185, 215, 255}, "[X] SELECIONAR  |  [TRIANGULO] LIMPAR TUDO  |  [CIRCULO] CANCELAR");
 }
 // =========================================================================
-// THREAD DE PAREAMENTO GEFORCE NOW (NUNCA TRAVA A INTERFACE!)
+// THREADS DE PAREAMENTO & POLLING GEFORCE NOW (NUNCA TRAVA A INTERFACE!)
 // =========================================================================
 static int gfn_pair_worker(SceSize args, void* argp) {
 (void)args;
@@ -742,26 +770,45 @@ GfnDeviceLogin tmp;
 bool ok = cloud_gfn_start_device_login(tmp);
 g_gfn_login = tmp;
 if (ok && !tmp.user_code.empty()) {
-g_status_msg = "Digite o codigo " + tmp.user_code + " em nvidia.com no celular!";
-std::string base_url = tmp.verification_url.empty() ? "https://nvidia.com" : tmp.verification_url;
-std::string sep = (base_url.find('?') == std::string::npos) ? "?code=" : "&code=";
-std::string link_url = base_url + sep + tmp.user_code;
+g_status_msg = "Autorize no celular! Codigo: " + tmp.user_code;
+std::string link_url = make_gfn_link_url(tmp.verification_url, tmp.user_code);
 generate_real_qr_matrix(link_url, "GFN-LINK", "ESCANEIE PARA ATIVAR O GFN");
 } else {
 g_status_msg = "Escaneie o QR Code ao lado para abrir nvidia.com no celular.";
-generate_real_qr_matrix("https://nvidia.com", "GFN-LINK", "https://nvidia.com");
+generate_real_qr_matrix(make_gfn_link_url(), "GFN-LINK", "nvidia.com");
 }
 g_gfn_starting = false;
+return sceKernelExitDeleteThread(0);
+}
+static int gfn_poll_worker(SceSize args, void* argp) {
+(void)args;
+(void)argp;
+std::string gfn_tok, gfn_usr;
+if (cloud_gfn_poll_device_login(g_gfn_login, gfn_tok, gfn_usr)) {
+snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
+snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", gfn_usr.empty() ? "GFN Conectado" : gfn_usr.c_str());
+g_gfn_login.active = false;
+save_config();
+g_status_msg = "GeForce NOW logado no Vita com sucesso! Pronto para jogar!";
+}
+g_gfn_polling = false;
 return sceKernelExitDeleteThread(0);
 }
 void trigger_gfn_pairing_async() {
 if (g_gfn_starting) return;
 g_gfn_starting = true;
 g_status_msg = "Conectando aos servidores NVIDIA GeForce NOW...";
-generate_real_qr_matrix("https://nvidia.com", "GFN-LINK", "https://nvidia.com");
+generate_real_qr_matrix(make_gfn_link_url(), "GFN-LINK", "nvidia.com");
 SceUID th = sceKernelCreateThread("GfnPairWorker", gfn_pair_worker, 0x10000100, 0x10000, 0, 0, nullptr);
 if (th >= 0) sceKernelStartThread(th, 0, nullptr);
 else g_gfn_starting = false;
+}
+void trigger_gfn_poll_async() {
+if (g_gfn_polling || !g_gfn_login.active) return;
+g_gfn_polling = true;
+SceUID th = sceKernelCreateThread("GfnPollWorker", gfn_poll_worker, 0x10000100, 0x10000, 0, 0, nullptr);
+if (th >= 0) sceKernelStartThread(th, 0, nullptr);
+else g_gfn_polling = false;
 }
 void start_direct_cloud_session(const GameItem& game) {
 g_active_game = game.title;
@@ -919,7 +966,7 @@ gl_draw_text(42, 82, 1.7f, {46, 204, 113, 255}, "VINCULAR CONTA EPIC & GEFORCE N
 const char* opts[5] = {
 "[X] 1. GERAR QR CODE EPIC GAMES (SINCRONIZAR JOGOS)",
 "[X] 2. INSERIR AUTH CODE EPIC GAMES",
-"[X] 3. PAREAR GEFORCE NOW (CODIGO TV NO CELULAR)",
+"[X] 3. PAREAR GEFORCE NOW (LOGIN DIRETO NO CELULAR)",
 "[X] 4. INSERIR TOKEN MANUAL GFN / XCLOUD",
 "[X] 5. DESCONECTAR CONTAS"
 };
@@ -931,13 +978,13 @@ gl_draw_text(54, oy + 13, 1.4f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242,
 }
 if (g_gfn_login.active) {
 gl_fill_rect(42, 365, 504, 112, {24, 38, 52, 255});
-gl_draw_text(54, 378, 1.5f, {241, 196, 15, 255}, "ACESSE NO CELULAR: nvidia.com");
+gl_draw_text(54, 378, 1.5f, {241, 196, 15, 255}, "ESCANEIE O QR CODE OU ACESSE nvidia.com");
 gl_draw_text(54, 405, 2.6f, {46, 204, 113, 255}, "CODIGO: " + g_gfn_login.user_code);
-gl_draw_text(54, 445, 1.3f, {200, 215, 235, 255}, "AGUARDANDO CONFIRMACAO AUTOMATICA NO VITA...");
+gl_draw_text(54, 445, 1.3f, {200, 215, 235, 255}, "LOGA AUTOMATICAMENTE NO VITA APOS CONFIRMAR...");
 } else {
-gl_draw_text(42, 375, 1.3f, {170, 190, 220, 255}, "PASSO A: ESCANEIE O QR CODE AO LADO PARA ABRIR A EPIC.");
-gl_draw_text(42, 398, 1.3f, {170, 190, 220, 255}, "PASSO B: COPIE O AUTHORIZATIONCODE E USE A OPCAO 2.");
-gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "PASSO C: USE OPCAO 3 OU 4 PARA VINCULAR GEFORCE NOW.");
+gl_draw_text(42, 375, 1.3f, {170, 190, 220, 255}, "OPCAO 1+2: SINCRONIZA SUA BIBLIOTECA EPIC GAMES.");
+gl_draw_text(42, 398, 1.3f, {46, 204, 113, 255}, "OPCAO 3: ESCANEIE O QR E CONFIRME NO CELULAR PARA");
+gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "LOGAR AUTOMATICAMENTE NO GEFORCE NOW DO VITA.");
 }
 gl_fill_rect(584, 66, 352, 425, {18, 24, 36, 255});
 gl_draw_text(632, 82, 1.6f, {240, 245, 255, 255}, "ESCANEIE COM O CELULAR");
@@ -1003,7 +1050,7 @@ sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
 load_config();
 init_default_epic_cloud_catalog();
 generate_real_qr_matrix(
-"epicgames.com",
+make_epic_login_url(),
 "EPIC-LOGIN",
 "ESCANEIE PARA GERAR O AUTH CODE"
 );
@@ -1014,17 +1061,12 @@ sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
 sceCtrlPeekBufferPositive(0, &pad, 1);
 unsigned int pressed = pad.buttons & ~old_pad.buttons;
 old_pad = pad;
-if (g_gfn_login.active) {
+// Verifica em background a cada ~3 segundos se o usuario ja confirmou no navegador do celular
+if (g_gfn_login.active && !g_gfn_polling) {
 g_gfn_poll_timer++;
-if (g_gfn_poll_timer >= 240) {
+if (g_gfn_poll_timer >= 180) {
 g_gfn_poll_timer = 0;
-std::string gfn_tok, gfn_usr;
-if (cloud_gfn_poll_device_login(g_gfn_login, gfn_tok, gfn_usr)) {
-snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
-snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", gfn_usr.c_str());
-save_config();
-g_status_msg = "GeForce NOW pareado com sucesso! Pronto para jogar!";
-}
+trigger_gfn_poll_async();
 }
 }
 if (g_vkb_active) {
@@ -1075,7 +1117,7 @@ if (pressed & SCE_CTRL_UP) g_account_idx = (g_account_idx + 4) % 5;
 if (pressed & SCE_CTRL_CROSS) {
 if (g_account_idx == 0) {
 generate_real_qr_matrix(
-"epicgames.com",
+make_epic_login_url(),
 "EPIC-LOGIN",
 "ESCANEIE PARA GERAR O AUTH CODE"
 );
