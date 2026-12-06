@@ -743,7 +743,7 @@ bool ok = cloud_gfn_start_device_login(tmp);
 g_gfn_login = tmp;
 if (ok && !tmp.user_code.empty()) {
 g_status_msg = "Digite o codigo " + tmp.user_code + " em nvidia.com no celular!";
-std::string base_url = tmp.verification_uri.empty() ? "nvidia.com" : tmp.verification_uri;
+std::string base_url = tmp.verification_url.empty() ? "nvidia.com" : tmp.verification_url;
 std::string sep = (base_url.find('?') == std::string::npos) ? "?code=" : "&code=";
 std::string link_url = base_url + sep + tmp.user_code;
 generate_real_qr_matrix(link_url, "GFN-LINK", "ESCANEIE PARA ATIVAR O GFN");
