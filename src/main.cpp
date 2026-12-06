@@ -13,6 +13,7 @@
 
 #include <vitaGL.h>
 #include "cloud_engine.hpp"
+#include "qrcodegen.hpp"
 
 #include <cstring>
 #include <cstdio>
@@ -416,17 +417,17 @@ penalty += 3;
 }
 return penalty;
 }
-void generate_real_qr_matrix(const std::string& text, const std::string& label, const std::string& hint) {
-const int sz = 41; // Versao 6 (17 + 4*6 = 41)
-g_qr_size = sz;
-g_qr_label = label;
-g_qr_url_hint = hint;
-std::vector<uint8_t> base_mat(sz * sz, 0);
-std::vector<uint8_t> is_func(sz * sz, 0);
-auto set_func = [&](int r, int c, bool dark) {
-if (r >= 0 && r < sz && c >= 0 && c < sz) {
-base_mat[r * sz + c] = dark ? 1 : 0;
-is_func[r * sz + c] = 1;
+void generate_real_qr_matrix(const std::string& text, const std::string& session_id, const std::string& footer) {
+    qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(text.c_str(), qrcodegen::QrCode::Ecc::LOW);
+    g_qr_size = qr.getSize();
+    g_qr_matrix.assign(g_qr_size * g_qr_size, 0);
+    for (int y = 0; y < g_qr_size; y++) {
+        for (int x = 0; x < g_qr_size; x++) {
+            g_qr_matrix[y * g_qr_size + x] = qr.getModule(x, y) ? 1 : 0;
+        }
+    }
+    g_qr_label = session_id;
+    g_qr_url_hint = footer;
 }
 };
 // 1. Timing patterns
