@@ -28,39 +28,39 @@
 #define SCREEN_H 544
 
 struct Color4 {
-    uint8_t r, g, b, a;
+uint8_t r, g, b, a;
 };
 
 struct GameItem {
-    std::string app_name;
-    std::string title;
-    std::string genre;
-    std::string provider;
-    Color4 accent;
-    bool owned;
-    bool favorite;
+std::string app_name;
+std::string title;
+std::string genre;
+std::string provider;
+Color4 accent;
+bool owned;
+bool favorite;
 };
 
 enum AppTab {
-    TAB_CATALOG = 0,
-    TAB_ACCOUNT = 1,
-    TAB_SETTINGS = 2
+TAB_CATALOG = 0,
+TAB_ACCOUNT = 1,
+TAB_SETTINGS = 2
 };
 
 enum RenderMode {
-    MODE_STABLE_565 = 0,
-    MODE_HD_NV12 = 1,
-    MODE_NATIVE_RGBA = 2
+MODE_STABLE_565 = 0,
+MODE_HD_NV12 = 1,
+MODE_NATIVE_RGBA = 2
 };
 
 struct AppConfig {
-    char epic_user[64];
-    char epic_token[512];
-    char gfn_user[64];
-    char gfn_token[512];
-    int bitrate_kbps;
-    int render_mode;
-    bool touch_rear_triggers;
+char epic_user[64];
+char epic_token[512];
+char gfn_user[64];
+char gfn_token[512];
+int bitrate_kbps;
+int render_mode;
+bool touch_rear_triggers;
 };
 
 static AppConfig g_cfg = {"", "", "", "", 10000, MODE_HD_NV12, true};
@@ -100,362 +100,268 @@ static int g_vkb_col = 0;
 static bool g_vkb_shift = false;
 
 static const char* VKB_ROWS_LOWER[4] = {
-    "1234567890-=",
-    "qwertyuiop[]",
-    "asdfghjkl;'.",
-    "zxcvbnm,/_:@"
+"1234567890-=",
+"qwertyuiop[]",
+"asdfghjkl;'.",
+"zxcvbnm,/_:@"
 };
 
 static const char* VKB_ROWS_UPPER[4] = {
-    "!@#$%^&*()_+",
-    "QWERTYUIOP{}",
-    "ASDFGHJKL:\">",
-    "ZXCVBNM<?~?="
+"!@#$`%^&*()_+",
+"QWERTYUIOP{}",
+"ASDFGHJKL:">",
+"ZXCVBNM<?~?="
 };
 
 // Fonte bitmap 5x7 nativa para vitaGL
 static const uint8_t FONT5X7[][5] = {
-    {0x00,0x00,0x00,0x00,0x00}, // ' ' (32)
-    {0x00,0x00,0x5F,0x00,0x00}, // '!'
-    {0x00,0x07,0x00,0x07,0x00}, // '"'
-    {0x14,0x7F,0x14,0x7F,0x14}, // '#'
-    {0x24,0x2A,0x7F,0x2A,0x12}, // '$'
-    {0x23,0x13,0x08,0x64,0x62}, // '%'
-    {0x36,0x49,0x55,0x22,0x50}, // '&'
-    {0x00,0x05,0x03,0x00,0x00}, // '''
-    {0x00,0x1C,0x22,0x41,0x00}, // '('
-    {0x00,0x41,0x22,0x1C,0x00}, // ')'
-    {0x14,0x08,0x3E,0x08,0x14}, // '*'
-    {0x08,0x08,0x3E,0x08,0x08}, // '+'
-    {0x00,0x50,0x30,0x00,0x00}, // ','
-    {0x08,0x08,0x08,0x08,0x08}, // '-'
-    {0x00,0x60,0x60,0x00,0x00}, // '.'
-    {0x20,0x10,0x08,0x04,0x02}, // '/'
-    {0x3E,0x51,0x49,0x45,0x3E}, // '0'
-    {0x00,0x42,0x7F,0x40,0x00}, // '1'
-    {0x42,0x61,0x51,0x49,0x46}, // '2'
-    {0x21,0x41,0x45,0x4B,0x31}, // '3'
-    {0x18,0x14,0x12,0x7F,0x10}, // '4'
-    {0x27,0x45,0x45,0x45,0x39}, // '5'
-    {0x3C,0x4A,0x49,0x49,0x30}, // '6'
-    {0x01,0x71,0x09,0x05,0x03}, // '7'
-    {0x36,0x49,0x49,0x49,0x36}, // '8'
-    {0x06,0x49,0x49,0x29,0x1E}, // '9'
-    {0x00,0x36,0x36,0x00,0x00}, // ':'
-    {0x00,0x56,0x36,0x00,0x00}, // ';'
-    {0x08,0x14,0x22,0x41,0x00}, // '<'
-    {0x14,0x14,0x14,0x14,0x14}, // '='
-    {0x00,0x41,0x22,0x14,0x08}, // '>'
-    {0x02,0x01,0x51,0x09,0x06}, // '?'
-    {0x32,0x49,0x79,0x41,0x3E}, // '@'
-    {0x7E,0x11,0x11,0x11,0x7E}, // 'A'
-    {0x7F,0x49,0x49,0x49,0x36}, // 'B'
-    {0x3E,0x41,0x41,0x41,0x22}, // 'C'
-    {0x7F,0x41,0x41,0x22,0x1C}, // 'D'
-    {0x7F,0x49,0x49,0x49,0x41}, // 'E'
-    {0x7F,0x09,0x09,0x09,0x01}, // 'F'
-    {0x3E,0x41,0x49,0x49,0x7A}, // 'G'
-    {0x7F,0x08,0x08,0x08,0x7F}, // 'H'
-    {0x00,0x41,0x7F,0x41,0x00}, // 'I'
-    {0x20,0x40,0x41,0x3F,0x01}, // 'J'
-    {0x7F,0x08,0x14,0x22,0x41}, // 'K'
-    {0x7F,0x40,0x40,0x40,0x40}, // 'L'
-    {0x7F,0x02,0x0C,0x02,0x7F}, // 'M'
-    {0x7F,0x04,0x08,0x10,0x7F}, // 'N'
-    {0x3E,0x41,0x41,0x41,0x3E}, // 'O'
-    {0x7F,0x09,0x09,0x09,0x06}, // 'P'
-    {0x3E,0x41,0x51,0x21,0x5E}, // 'Q'
-    {0x7F,0x09,0x19,0x29,0x46}, // 'R'
-    {0x46,0x49,0x49,0x49,0x31}, // 'S'
-    {0x01,0x01,0x7F,0x01,0x01}, // 'T'
-    {0x3F,0x40,0x40,0x40,0x3F}, // 'U'
-    {0x1F,0x20,0x40,0x20,0x1F}, // 'V'
-    {0x3F,0x40,0x38,0x40,0x3F}, // 'W'
-    {0x63,0x14,0x08,0x14,0x63}, // 'X'
-    {0x07,0x08,0x70,0x08,0x07}, // 'Y'
-    {0x61,0x51,0x49,0x45,0x43}, // 'Z'
-    {0x00,0x7F,0x41,0x41,0x00}, // '['
-    {0x02,0x04,0x08,0x10,0x20}, // '\'
-    {0x00,0x41,0x41,0x7F,0x00}, // ']'
-    {0x04,0x02,0x01,0x02,0x04}, // '^'
-    {0x40,0x40,0x40,0x40,0x40}, // '_'
+{0x00,0x00,0x00,0x00,0x00}, // ' ' (32)
+{0x00,0x00,0x5F,0x00,0x00}, // '!'
+{0x00,0x07,0x00,0x07,0x00}, // '"'
+{0x14,0x7F,0x14,0x7F,0x14}, // '#'
+{0x24,0x2A,0x7F,0x2A,0x12}, // '`$'
+{0x23,0x13,0x08,0x64,0x62}, // '%'
+{0x36,0x49,0x55,0x22,0x50}, // '&'
+{0x00,0x05,0x03,0x00,0x00}, // '''
+{0x00,0x1C,0x22,0x41,0x00}, // '('
+{0x00,0x41,0x22,0x1C,0x00}, // ')'
+{0x14,0x08,0x3E,0x08,0x14}, // '*'
+{0x08,0x08,0x3E,0x08,0x08}, // '+'
+{0x00,0x50,0x30,0x00,0x00}, // ','
+{0x08,0x08,0x08,0x08,0x08}, // '-'
+{0x00,0x60,0x60,0x00,0x00}, // '.'
+{0x20,0x10,0x08,0x04,0x02}, // '/'
+{0x3E,0x51,0x49,0x45,0x3E}, // '0'
+{0x00,0x42,0x7F,0x40,0x00}, // '1'
+{0x42,0x61,0x51,0x49,0x46}, // '2'
+{0x21,0x41,0x45,0x4B,0x31}, // '3'
+{0x18,0x14,0x12,0x7F,0x10}, // '4'
+{0x27,0x45,0x45,0x45,0x39}, // '5'
+{0x3C,0x4A,0x49,0x49,0x30}, // '6'
+{0x01,0x71,0x09,0x05,0x03}, // '7'
+{0x36,0x49,0x49,0x49,0x36}, // '8'
+{0x06,0x49,0x49,0x29,0x1E}, // '9'
+{0x00,0x36,0x36,0x00,0x00}, // ':'
+{0x00,0x56,0x36,0x00,0x00}, // ';'
+{0x08,0x14,0x22,0x41,0x00}, // '<'
+{0x14,0x14,0x14,0x14,0x14}, // '='
+{0x00,0x41,0x22,0x14,0x08}, // '>'
+{0x02,0x01,0x51,0x09,0x06}, // '?'
+{0x32,0x49,0x79,0x41,0x3E}, // '@'
+{0x7E,0x11,0x11,0x11,0x7E}, // 'A'
+{0x7F,0x49,0x49,0x49,0x36}, // 'B'
+{0x3E,0x41,0x41,0x41,0x22}, // 'C'
+{0x7F,0x41,0x41,0x22,0x1C}, // 'D'
+{0x7F,0x49,0x49,0x49,0x41}, // 'E'
+{0x7F,0x09,0x09,0x09,0x01}, // 'F'
+{0x3E,0x41,0x49,0x49,0x7A}, // 'G'
+{0x7F,0x08,0x08,0x08,0x7F}, // 'H'
+{0x00,0x41,0x7F,0x41,0x00}, // 'I'
+{0x20,0x40,0x41,0x3F,0x01}, // 'J'
+{0x7F,0x08,0x14,0x22,0x41}, // 'K'
+{0x7F,0x40,0x40,0x40,0x40}, // 'L'
+{0x7F,0x02,0x0C,0x02,0x7F}, // 'M'
+{0x7F,0x04,0x08,0x10,0x7F}, // 'N'
+{0x3E,0x41,0x41,0x41,0x3E}, // 'O'
+{0x7F,0x09,0x09,0x09,0x06}, // 'P'
+{0x3E,0x41,0x51,0x21,0x5E}, // 'Q'
+{0x7F,0x09,0x19,0x29,0x46}, // 'R'
+{0x46,0x49,0x49,0x49,0x31}, // 'S'
+{0x01,0x01,0x7F,0x01,0x01}, // 'T'
+{0x3F,0x40,0x40,0x40,0x3F}, // 'U'
+{0x1F,0x20,0x40,0x20,0x1F}, // 'V'
+{0x3F,0x40,0x38,0x40,0x3F}, // 'W'
+{0x63,0x14,0x08,0x14,0x63}, // 'X'
+{0x07,0x08,0x70,0x08,0x07}, // 'Y'
+{0x61,0x51,0x49,0x45,0x43}, // 'Z'
+{0x00,0x7F,0x41,0x41,0x00}, // '['
+{0x02,0x04,0x08,0x10,0x20}, // ''
+{0x00,0x41,0x41,0x7F,0x00}, // ']'
+{0x04,0x02,0x01,0x02,0x04}, // '^'
+{0x40,0x40,0x40,0x40,0x40}, // '_'
 };
 
 void gl_fill_rect(float x, float y, float w, float h, Color4 c) {
-    glColor4ub(c.r, c.g, c.b, c.a);
-    glBegin(GL_QUADS);
-    glVertex2f(x, y);
-    glVertex2f(x + w, y);
-    glVertex2f(x + w, y + h);
-    glVertex2f(x, y + h);
-    glEnd();
+glColor4ub(c.r, c.g, c.b, c.a);
+glBegin(GL_QUADS);
+glVertex2f(x, y);
+glVertex2f(x + w, y);
+glVertex2f(x + w, y + h);
+glVertex2f(x, y + h);
+glEnd();
 }
 
 void gl_draw_text(float x, float y, float scale, Color4 c, const std::string& text) {
-    glColor4ub(c.r, c.g, c.b, c.a);
-    float cur_x = x;
-    glBegin(GL_QUADS);
-    for (size_t i = 0; i < text.size(); i++) {
-        char ch = text[i];
-        if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
-        if (ch < 32 || ch > 95) ch = '?';
-        int idx = ch - 32;
-        for (int col = 0; col < 5; col++) {
-            uint8_t bits = FONT5X7[idx][col];
-            for (int row = 0; row < 7; row++) {
-                if (bits & (1 << row)) {
-                    float px = cur_x + col * scale;
-                    float py = y + row * scale;
-                    glVertex2f(px, py);
-                    glVertex2f(px + scale, py);
-                    glVertex2f(px + scale, py + scale);
-                    glVertex2f(px, py + scale);
-                }
-            }
-        }
-        cur_x += 6.0f * scale;
-    }
-    glEnd();
+glColor4ub(c.r, c.g, c.b, c.a);
+float cur_x = x;
+glBegin(GL_QUADS);
+for (size_t i = 0; i < text.size(); i++) {
+char ch = text[i];
+if (ch >= 'a' && ch <= 'z') ch = ch - 'a' + 'A';
+if (ch < 32 || ch > 95) ch = '?';
+int idx = ch - 32;
+for (int col = 0; col < 5; col++) {
+uint8_t bits = FONT5X7[idx][col];
+for (int row = 0; row < 7; row++) {
+if (bits & (1 << row)) {
+float px = cur_x + col * scale;
+float py = y + row * scale;
+glVertex2f(px, py);
+glVertex2f(px + scale, py);
+glVertex2f(px + scale, py + scale);
+glVertex2f(px, py + scale);
+}
+}
+}
+cur_x += 6.0f * scale;
+}
+glEnd();
 }
 
 void rebuild_filtered_catalog();
 
 void ensure_dirs() {
-    sceIoMkdir("ux0:data", 0777);
-    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
+sceIoMkdir("ux0:data", 0777);
+sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
 }
 
 void save_config() {
-    ensure_dirs();
-    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/config.bin", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-    if (fd >= 0) {
-        sceIoWrite(fd, &g_cfg, sizeof(AppConfig));
-        sceIoClose(fd);
-    }
+ensure_dirs();
+SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/config.bin", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+if (fd >= 0) {
+sceIoWrite(fd, &g_cfg, sizeof(AppConfig));
+sceIoClose(fd);
+}
 }
 
 void load_config() {
-    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/config.bin", SCE_O_RDONLY, 0777);
-    if (fd >= 0) {
-        sceIoRead(fd, &g_cfg, sizeof(AppConfig));
-        sceIoClose(fd);
-    }
+SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/config.bin", SCE_O_RDONLY, 0777);
+if (fd >= 0) {
+sceIoRead(fd, &g_cfg, sizeof(AppConfig));
+sceIoClose(fd);
+}
 }
 
 void save_favorites() {
-    ensure_dirs();
-    std::ofstream out("ux0:data/EpicVitaCloud/favorites.txt");
-    if (out.is_open()) {
-        for (const auto& g : g_all_games) {
-            if (g.favorite) out << g.app_name << "\n";
-        }
-    }
+ensure_dirs();
+std::ofstream out("ux0:data/EpicVitaCloud/favorites.txt");
+if (out.is_open()) {
+for (const auto& g : g_all_games) {
+if (g.favorite) out << g.app_name << "\n";
+}
+}
 }
 
 void load_favorites() {
-    std::ifstream in("ux0:data/EpicVitaCloud/favorites.txt");
-    if (!in.is_open()) return;
-    std::string line;
-    while (std::getline(in, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        for (auto& g : g_all_games) {
-            if (g.app_name == line) g.favorite = true;
-        }
-    }
+std::ifstream in("ux0:data/EpicVitaCloud/favorites.txt");
+if (!in.is_open()) return;
+std::string line;
+while (std::getline(in, line)) {
+if (!line.empty() && line.back() == '\r') line.pop_back();
+for (auto& g : g_all_games) {
+if (g.app_name == line) g.favorite = true;
+}
+}
 }
 
 std::string vita_https_request(const std::string& url, const std::string& method = "GET",
-                               const std::string& body = "", const std::string& auth_header = "",
-                               const std::string& content_type = "application/x-www-form-urlencoded") {
-    std::string response;
-    int tpl = sceHttpCreateTemplate("EpicVitaCloud/2.0 (PSVita)", SCE_HTTP_VERSION_1_1, SCE_TRUE);
-    if (tpl < 0) return "";
+const std::string& body = "", const std::string& auth_header = "",
+const std::string& content_type = "application/x-www-form-urlencoded") {
+std::string response;
+int tpl = sceHttpCreateTemplate("EpicVitaCloud/2.0 (PSVita)", SCE_HTTP_VERSION_1_1, SCE_TRUE);
+if (tpl < 0) return "";
 
-    sceHttpSetResolveTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetConnectTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetSendTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetRecvTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
+sceHttpSetResolveTimeOut(tpl, 5 * 1000 * 1000);
+sceHttpSetConnectTimeOut(tpl, 5 * 1000 * 1000);
+sceHttpSetSendTimeOut(tpl, 5 * 1000 * 1000);
+sceHttpSetRecvTimeOut(tpl, 5 * 1000 * 1000);
+sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
 
-    int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
-    if (conn < 0) {
-        sceHttpDeleteTemplate(tpl);
-        return "";
-    }
+int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
+if (conn < 0) {
+sceHttpDeleteTemplate(tpl);
+return "";
+}
 
-    int m = (method == "POST") ? SCE_HTTP_METHOD_POST : SCE_HTTP_METHOD_GET;
-    int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
-    if (req >= 0) {
-        if (!auth_header.empty()) {
-            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-        if (method == "POST") {
-            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
+int m = (method == "POST") ? SCE_HTTP_METHOD_POST : SCE_HTTP_METHOD_GET;
+int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
+if (req >= 0) {
+if (!auth_header.empty()) {
+sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+}
+if (method == "POST") {
+sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+}
 
-        int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
-        if (ret >= 0) {
-            char buf[4096];
-            int read_bytes = 0;
-            while ((read_bytes = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
-                response.append(buf, read_bytes);
-            }
-        }
-        sceHttpDeleteRequest(req);
-    }
-    sceHttpDeleteConnection(conn);
-    sceHttpDeleteTemplate(tpl);
-    return response;
+int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
+if (ret >= 0) {
+char buf[4096];
+int read_bytes = 0;
+while ((read_bytes = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
+response.append(buf, read_bytes);
+}
+}
+sceHttpDeleteRequest(req);
+}
+sceHttpDeleteConnection(conn);
+sceHttpDeleteTemplate(tpl);
+return response;
 }
 
 std::string extract_json_value(const std::string& json, const std::string& key) {
-    std::string pattern = "\"" + key + "\"";
-    size_t pos = json.find(pattern);
-    if (pos == std::string::npos) return "";
-    pos = json.find(':', pos + pattern.size());
-    if (pos == std::string::npos) return "";
-    size_t q1 = json.find('"', pos + 1);
-    if (q1 == std::string::npos) return "";
-    size_t q2 = json.find('"', q1 + 1);
-if (q2 == std::string::npos) return "";
-return json.substr(q1 + 1, q2 - q1 - 1);
+std::string pattern = """ + key + """;
+size_t pos = json.find(pattern);
+if (pos == std::string::npos) return "";
+pos = json.find(':', pos + pattern.size());
+if (pos == std::string::npos) return "";
+size_t q1 = json.find('"', pos + 1);
+if (q1 == std::string::npos) return "";
+size_t q2 = json.find('"', q1 + 1);
+
+L
+const uint8_t iso_gen15[15] = {
+8, 183, 61, 91, 202, 37, 51, 58, 58, 237, 140, 124, 5, 99, 105
+};
+auto calc_rs = [&](const uint8_t* data, int len, uint8_t* rem) {
+memset(rem, 0, 15);
+for (int i = 0; i < len; i++) {
+uint8_t factor = data[i] ^ rem[0];
+memmove(rem, rem + 1, 14);
+rem[14] = 0;
+for (int j = 0; j < 15; j++) rem[j] ^= qr_gf_mul(iso_gen15[j], factor);
 }
-// =========================================================================
-// GERADOR DE QR CODE OFICIAL NAYUKI / ISO/IEC 18004 (VERSAO 6-L: 41x41)
-// 100% compativel com qualquer camera Android e iPhone
-// =========================================================================
-static uint8_t qr_gf_mul(uint8_t x, uint8_t y) {
-    uint8_t z = 0;
-    for (int i = 7; i >= 0; i--) {
-        z = (uint8_t)((z << 1) ^ ((z >> 7) * 0x11D));
-        z ^= ((y >> i) & 1) * x;
-    }
-    return z;
+};
+uint8_t ecc1[15], ecc2[15];
+calc_rs(&dcw[0], 68, ecc1);
+calc_rs(&dcw[68], 68, ecc2);
+std::vector<uint8_t> all_cw;
+for (int i = 0; i < 68; i++) {
+all_cw.push_back(dcw[i]);
+all_cw.push_back(dcw[68 + i]);
 }
-
-void generate_real_qr_matrix(const std::string& text, const std::string& label, const std::string& hint) {
-    const int sz = 41;
-    g_qr_size = sz;
-    g_qr_label = label;
-    g_qr_url_hint = hint;
-    g_qr_matrix.assign(sz * sz, 0);
-    std::vector<uint8_t> is_func(sz * sz, 0);
-
-    auto set_func = [&](int r, int c, bool dark) {
-        if (r >= 0 && r < sz && c >= 0 && c < sz) {
-            g_qr_matrix[r * sz + c] = dark ? 1 : 0;
-            is_func[r * sz + c] = 1;
-        }
-    };
-
-    for (int i = 0; i < sz; i++) {
-        set_func(6, i, (i % 2) == 0);
-        set_func(i, 6, (i % 2) == 0);
-    }
-
-    const int apos[3] = {6, 20, 34};
-    for (int i = 0; i < 3; i++) {
-        for (int j = 0; j < 3; j++) {
-            if ((i == 0 && j == 0) || (i == 0 && j == 2) || (i == 2 && j == 0)) continue;
-            for (int dy = -2; dy <= 2; dy++) {
-                for (int dx = -2; dx <= 2; dx++) {
-                    set_func(apos[i] + dy, apos[j] + dx, std::max(std::abs(dx), std::abs(dy)) != 1);
-                }
-            }
-        }
-    }
-
-    auto draw_finder = [&](int r0, int c0) {
-        for (int dy = -1; dy <= 7; dy++) {
-            for (int dx = -1; dx <= 7; dx++) {
-                int dist = std::max(std::abs(dx - 3), std::abs(dy - 3));
-                set_func(r0 + dy, c0 + dx, dist != 2 && dist != 4);
-            }
-        }
-    };
-    draw_finder(0, 0);
-    draw_finder(0, sz - 7);
-    draw_finder(sz - 7, 0);
-
-    const uint32_t fmt_bits = 0x77C4;
-    for (int i = 0; i <= 5; i++) set_func(8, i, ((fmt_bits >> i) & 1) != 0);
-    set_func(8, 7, ((fmt_bits >> 6) & 1) != 0);
-    set_func(8, 8, ((fmt_bits >> 7) & 1) != 0);
-    set_func(7, 8, ((fmt_bits >> 8) & 1) != 0);
-    for (int i = 9; i < 15; i++) set_func(14 - i, 8, ((fmt_bits >> i) & 1) != 0);
-
-    for (int i = 0; i < 8; i++) set_func(8, sz - 1 - i, ((fmt_bits >> i) & 1) != 0);
-    for (int i = 8; i < 15; i++) set_func(sz - 15 + i, 8, ((fmt_bits >> i) & 1) != 0);
-    set_func(sz - 8, 8, true);
-
-    std::string payload = text.substr(0, 134);
-    std::vector<uint8_t> bits;
-    auto push_bits = [&](uint32_t val, int len) {
-        for (int i = len - 1; i >= 0; i--) bits.push_back((val >> i) & 1);
-    };
-    push_bits(0x4, 4);
-    push_bits((uint32_t)payload.size(), 8);
-    for (unsigned char ch : payload) push_bits(ch, 8);
-    push_bits(0, std::min(4, 136 * 8 - (int)bits.size()));
-    while (bits.size() % 8 != 0) bits.push_back(0);
-
-    std::vector<uint8_t> dcw;
-    for (size_t i = 0; i < bits.size(); i += 8) {
-        uint8_t b = 0;
-        for (int j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
-        dcw.push_back(b);
-    }
-    const uint8_t pad[2] = {0xEC, 0x11};
-    for (int pi = 0; dcw.size() < 136; pi++) dcw.push_back(pad[pi & 1]);
-
-    const uint8_t iso_gen18[18] = {
-        215, 234, 158, 94, 184, 97, 118, 170, 79,
-        187, 152, 148, 252, 179, 5, 98, 96, 153
-    };
-
-    auto calc_rs = [&](const uint8_t* data, int len, uint8_t* rem) {
-        memset(rem, 0, 18);
-        for (int i = 0; i < len; i++) {
-            uint8_t factor = data[i] ^ rem[0];
-            memmove(rem, rem + 1, 17);
-            rem[17] = 0;
-            for (int j = 0; j < 18; j++) rem[j] ^= qr_gf_mul(iso_gen18[j], factor);
-        }
-    };
-
-    uint8_t ecc1[18], ecc2[18];
-    calc_rs(&dcw[0],  68, ecc1);
-    calc_rs(&dcw[68], 68, ecc2);
-
-    std::vector<uint8_t> all_cw;
-    for (int i = 0; i < 68; i++) {
-        all_cw.push_back(dcw[i]);
-        all_cw.push_back(dcw[68 + i]);
-    }
-    for (int i = 0; i < 18; i++) {
-        all_cw.push_back(ecc1[i]);
-        all_cw.push_back(ecc2[i]);
-    }
-
-    size_t i_bit = 0;
-    size_t total_bits = all_cw.size() * 8;
-    for (int right = sz - 1; right >= 1; right -= 2) {
-        if (right == 6) right = 5;
-        for (int vert = 0; vert < sz; vert++) {
-            for (int j = 0; j < 2; j++) {
-                int x = right - j;
-                bool upward = ((right + 1) & 2) == 0;
-                int y = upward ? (sz - 1 - vert) : vert;
-                if (!is_func[y * sz + x] && i_bit < total_bits) {
-                    bool dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
-                    if (((x + y) % 2) == 0) dark = !dark;
-                    g_qr_matrix[y * sz + x] = dark ? 1 : 0;
-                    i_bit++;
-                }
-            }
-        }
-    }
-    g_qr_ready = true;
+for (int i = 0; i < 15; i++) {
+all_cw.push_back(ecc1[i]);
+all_cw.push_back(ecc2[i]);
+}
+size_t i_bit = 0;
+size_t total_bits = all_cw.size() * 8;
+for (int right = sz - 1; right >= 1; right -= 2) {
+if (right == 6) right = 5;
+for (int vert = 0; vert < sz; vert++) {
+for (int j = 0; j < 2; j++) {
+int x = right - j;
+bool upward = ((right + 1) & 2) == 0;
+int y = upward ? (sz - 1 - vert) : vert;
+if (!is_func[y * sz + x] && i_bit < total_bits) {
+bool dark = ((all_cw[i_bit >> 3] >> (7 - (i_bit & 7))) & 1) != 0;
+if (((x + y) % 2) == 0) dark = !dark;
+g_qr_matrix[y * sz + x] = dark ? 1 : 0;
+i_bit++;
+}
+}
+}
+}
+g_qr_ready = true;
 }
 void init_default_epic_cloud_catalog() {
 g_all_games = {
@@ -567,99 +473,7 @@ if (g_selected_idx >= (int)g_filtered_indices.size()) {
 g_selected_idx = std::max(0, (int)g_filtered_indices.size() - 1);
 }
 }
-// =========================================================================
-// TECLADO VIRTUAL NATIVO EM VITAGL (ABRE INSTANTANEAMENTE SEM CONGELAR!)
-// =========================================================================
-void open_virtual_keyboard(int target, const std::string& title, const std::string& initial) {
-g_vkb_target = target;
-g_vkb_title = title;
-g_vkb_buffer = initial;
-g_vkb_row = 1;
-g_vkb_col = 0;
-g_vkb_shift = false;
-g_vkb_active = true;
-}
-void commit_virtual_keyboard() {
-g_vkb_active = false;
-if (g_vkb_target == 1) {
-g_search_query = g_vkb_buffer;
-rebuild_filtered_catalog();
-g_status_msg = g_search_query.empty() ? "Filtro de busca limpo." : ("Buscando por: " + g_search_query);
-} else if (g_vkb_target == 2) {
-authenticate_epic_direct(g_vkb_buffer);
-} else if (g_vkb_target == 3) {
-snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", g_vkb_buffer.c_str());
-snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "GFN Linked");
-save_config();
-g_status_msg = "Token GeForce NOW / xCloud salvo diretamente no PS Vita!";
-}
-}
-void handle_virtual_keyboard_input(unsigned int pressed) {
-if (pressed & SCE_CTRL_UP)    g_vkb_row = (g_vkb_row + 4) % 5;
-if (pressed & SCE_CTRL_DOWN)  g_vkb_row = (g_vkb_row + 1) % 5;
-if (pressed & SCE_CTRL_LEFT)  g_vkb_col = (g_vkb_col + 11) % 12;
-if (pressed & SCE_CTRL_RIGHT) g_vkb_col = (g_vkb_col + 1) % 12;
-if (pressed & SCE_CTRL_LTRIGGER) g_vkb_shift = !g_vkb_shift;
-if (pressed & SCE_CTRL_RTRIGGER) g_vkb_buffer.push_back(' ');
-if (pressed & SCE_CTRL_SQUARE) {
-if (!g_vkb_buffer.empty()) g_vkb_buffer.pop_back();
-}
-if (pressed & SCE_CTRL_TRIANGLE) {
-g_vkb_buffer.clear();
-}
-if (pressed & SCE_CTRL_CROSS) {
-if (g_vkb_row < 4) {
-const char* row_str = g_vkb_shift ? VKB_ROWS_UPPER[g_vkb_row] : VKB_ROWS_LOWER[g_vkb_row];
-g_vkb_buffer.push_back(row_str[g_vkb_col]);
-} else {
-if (g_vkb_col < 3) g_vkb_shift = !g_vkb_shift;
-else if (g_vkb_col < 6) g_vkb_buffer.push_back(' ');
-else if (g_vkb_col < 9) {
-if (!g_vkb_buffer.empty()) g_vkb_buffer.pop_back();
-} else {
-commit_virtual_keyboard();
-}
-}
-}
-if (pressed & SCE_CTRL_START) {
-commit_virtual_keyboard();
-}
-if (pressed & SCE_CTRL_CIRCLE) {
-g_vkb_active = false;
-g_status_msg = "Entrada cancelada.";
-}
-}
-void draw_virtual_keyboard() {
-if (!g_vkb_active) return;
-gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {5, 8, 14, 215});
-gl_fill_rect(120, 72, 720, 400, {20, 27, 40, 255});
-gl_fill_rect(120, 72, 720, 4, {46, 204, 113, 255});
-gl_draw_text(142, 90, 1.8f, {46, 204, 113, 255}, g_vkb_title);
-gl_fill_rect(142, 124, 676, 42, {12, 17, 26, 255});
-std::string disp = g_vkb_buffer.size() > 44 ? g_vkb_buffer.substr(g_vkb_buffer.size() - 44) : g_vkb_buffer;
-gl_draw_text(154, 138, 1.8f, {255, 255, 255, 255}, disp + "_");
-for (int r = 0; r < 4; r++) {
-const char* row_str = g_vkb_shift ? VKB_ROWS_UPPER[r] : VKB_ROWS_LOWER[r];
-for (int c = 0; c < 12; c++) {
-float kx = 142.0f + c * 56.5f;
-float ky = 182.0f + r * 48.0f;
-bool sel = (g_vkb_row == r && g_vkb_col == c);
-gl_fill_rect(kx, ky, 50, 40, sel ? Color4{46, 204, 113, 255} : Color4{32, 42, 60, 255});
-char ch_str[2] = {row_str[c], 0};
-gl_draw_text(kx + 19, ky + 13, 1.9f, sel ? Color4{10, 15, 20, 255} : Color4{240, 245, 255, 255}, ch_str);
-}
-}
-const char* action_labels[4] = {"[L1] SHIFT", "[R1] ESPACO", "[QUAD] APAGAR", "[START] OK"};
-for (int b = 0; b < 4; b++) {
-float bx = 142.0f + b * 170.0f;
-float by = 378.0f;
-bool sel = (g_vkb_row == 4 && (g_vkb_col / 3) == b);
-Color4 bg = (b == 3) ? Color4{46, 204, 113, 255} : (sel ? Color4{241, 196, 15, 255} : Color4{36, 48, 68, 255});
-gl_fill_rect(bx, by, 162, 40, bg);
-gl_draw_text(bx + 12, by + 14, 1.4f, (b == 3 || sel) ? Color4{10, 15, 20, 255} : Color4{235, 240, 250, 255}, action_labels[b]);
-}
-gl_draw_text(142, 436, 1.3f, {160, 185, 215, 255}, "[X] SELECIONAR  |  [TRIANGULO] LIMPAR TUDO  |  [CIRCULO] CANCELAR");
-}
+//
 // =========================================================================
 // THREAD DE PAREAMENTO GEFORCE NOW (NUNCA TRAVA A INTERFACE!)
 // =========================================================================
@@ -669,6 +483,8 @@ bool ok = cloud_gfn_start_device_login(tmp);
 g_gfn_login = tmp;
 if (ok) {
 g_status_msg = "Digite o codigo " + tmp.user_code + " em nvidia.com no celular!";
+std::string link_url = "nvidia.com" + tmp.user_code;
+generate_real_qr_matrix(link_url, "GFN-LINK", "ESCANEIE PARA ATIVAR O GFN");
 } else {
 g_status_msg = "Escaneie o QR Code ao lado para abrir nvidia.com no celular.";
 }
@@ -698,94 +514,6 @@ g_cfg.gfn_token,
 g_cfg.bitrate_kbps
 );
 }
-void draw_game_cover_card(const GameItem& g, float x, float y, float w, float h, bool selected) {
-if (selected) {
-gl_fill_rect(x - 4, y - 4, w + 8, h + 8, {46, 204, 113, 255});
-}
-gl_fill_rect(x, y, w, h, {22, 28, 40, 255});
-float art_h = h * 0.68f;
-gl_fill_rect(x + 2, y + 2, w - 4, art_h, g.accent);
-gl_fill_rect(x + 2, y + art_h - 24, w - 4, 26, {10, 14, 22, 190});
-char initials[4] = {0};
-int idx = 0;
-for (size_t i = 0; i < g.title.size() && idx < 2; i++) {
-if (i == 0 || g.title[i - 1] == ' ') {
-if (isalnum((unsigned char)g.title[i])) initials[idx++] = (char)toupper((unsigned char)g.title[i]);
-}
-}
-gl_draw_text(x + w * 0.5f - 22.0f, y + art_h * 0.34f, 4.0f, {255, 255, 255, 235}, initials);
-Color4 badge_col = (g.provider == "xCloud") ? Color4{16, 124, 16, 255} : Color4{118, 185, 0, 255};
-float bw = (g.provider == "xCloud") ? 64.0f : 104.0f;
-gl_fill_rect(x + 6, y + 6, bw, 20, badge_col);
-gl_draw_text(x + 11, y + 11, 1.4f, {255, 255, 255, 255}, g.provider);
-if (g.favorite) {
-gl_fill_rect(x + w - 26, y + 6, 20, 20, {241, 196, 15, 255});
-gl_draw_text(x + w - 20, y + 10, 1.6f, {15, 15, 15, 255}, "*");
-}
-std::string short_title = g.title.size() > 17 ? (g.title.substr(0, 15) + "..") : g.title;
-std::string short_genre = g.genre.size() > 21 ? (g.genre.substr(0, 19) + "..") : g.genre;
-gl_draw_text(x + 8, y + art_h + 10, 1.6f, {245, 248, 255, 255}, short_title);
-gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
-}
-void draw_qr_code(float x, float y, float pixel_size) {
-if (!g_qr_ready || g_qr_matrix.empty()) return;
-float total = g_qr_size * pixel_size;
-gl_fill_rect(x - 20, y - 20, total + 40, total + 40, {255, 255, 255, 255});
-for (int r = 0; r < g_qr_size; r++) {
-for (int c = 0; c < g_qr_size; c++) {
-if (g_qr_matrix[r * g_qr_size + c]) {
-gl_fill_rect(x + c * pixel_size, y + r * pixel_size, pixel_size, pixel_size, {0, 0, 0, 255});
-}
-}
-}
-}
-void render_ui() {
-gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {11, 15, 23, 255});
-if (g_streaming) {
-cloud_session_render_video();
-CloudStats st = cloud_session_get_stats();
-gl_fill_rect(110, 88, 740, 355, {18, 24, 36, 235});
-gl_fill_rect(110, 88, 740, 5, {46, 204, 113, 255});
-gl_draw_text(135, 110, 2.2f, {46, 204, 113, 255}, "SESSAO CLOUD ATIVA - " + g_active_provider);
-gl_draw_text(135, 148, 2.0f, {255, 255, 255, 255}, "JOGO: " + g_active_game);
-gl_draw_text(135, 184, 1.6f, {185, 205, 230, 255}, "STATUS: " + st.status_text);
-gl_draw_text(135, 214, 1.5f, {145, 175, 210, 255},
-"REGIAO: " + st.server_region + " | BITRATE: " + std::to_string(st.bitrate_kbps) + " KBPS");
-gl_draw_text(135, 240, 1.5f, {145, 175, 210, 255},
-"PACOTES RTP: " + std::to_string(st.packets_received) +
-" | FRAMES H264: " + std::to_string(st.frames_decoded));
-if (st.state == CLOUD_STATE_ERROR) {
-gl_fill_rect(135, 275, 690, 44, {65, 30, 30, 255});
-gl_draw_text(148, 290, 1.5f, {241, 196, 15, 255},
-"DICA: VA EM CONTA EPIC E USE PAREAMENTO GEFORCE NOW / TOKEN.");
-} else {
-gl_draw_text(135, 286, 1.5f, {46, 204, 113, 255},
-"CONTROLES PS VITA ATIVOS A 60HZ (ANALOGICOS + TOUCH TRASEIRO L2/R2)");
-}
-gl_fill_rect(135, 365, 690, 46, {32, 42, 60, 255});
-gl_draw_text(155, 381, 1.7f, {255, 255, 255, 255}, "APERTE [START + SELECT + L1] PARA ENCERRAR SESSAO");
-return;
-}
-gl_fill_rect(0, 0, SCREEN_W, 48, {18, 24, 36, 255});
-gl_fill_rect(0, 46, SCREEN_W, 2, {46, 204, 113, 255});
-gl_draw_text(18, 16, 2.2f, {46, 204, 113, 255}, "EPIC VITA CLOUD");
-const char* tab_names[3] = {"CATALOGO", "CONTA EPIC", "QUALIDADE"};
-for (int i = 0; i < 3; i++) {
-float tx = 250.0f + i * 148.0f;
-bool active = (g_tab == i);
-if (active) gl_fill_rect(tx - 8, 8, 136, 32, {46, 204, 113, 255});
-gl_draw_text(tx + 4, 18, 1.7f, active ? Color4{10, 15, 20, 255} : Color4{200, 210, 225, 255}, tab_names[i]);
-}
-bool logged_epic = (strlen(g_cfg.epic_user) > 0);
-bool logged_gfn  = (strlen(g_cfg.gfn_token) > 0);
-std::string user_badge = logged_epic ? (std::string("EPIC: ") + g_cfg.epic_user)
-: (logged_gfn ? "GFN: CONECTADO" : "MODO DIRETO CLOUD");
-gl_draw_text(705, 18, 1.5f, (logged_epic || logged_gfn) ? Color4{46, 204, 113, 255} : Color4{160, 185, 220, 255}, user_badge);
-if (g_tab == TAB_CATALOG) {
-gl_fill_rect(18, 56, 610, 34, {20, 27, 40, 255});
-gl_fill_rect(18, 56, 4, 34, {46, 204, 113, 255});
-std::string search_lbl = g_search_query.empty()
-? "[QUADRADO] PESQUISAR JOGO..."
 : ("BUSCA: " + g_search_query);
 gl_draw_text(30, 67, 1.5f, {220, 230, 245, 255}, search_lbl);
 gl_fill_rect(438, 60, 182, 26, g_only_favorites ? Color4{241, 196, 15, 255} : Color4{32, 42, 60, 255});
@@ -874,100 +602,7 @@ snprintf(rows[0], sizeof(rows[0]), "BITRATE CLOUD: %d KBPS (< / > PARA AJUSTAR)"
 snprintf(rows[1], sizeof(rows[1]), "DECODIFICACAO HARDWARE: %s (< / >)", mode_names[g_cfg.render_mode]);
 snprintf(rows[2], sizeof(rows[2]), "TOUCH TRASEIRO (L2 / R2): %s ([X] ALTERNAR)", g_cfg.touch_rear_triggers ? "ATIVADO" : "DESATIVADO");
 snprintf(rows[3], sizeof(rows[3]), "[X] SALVAR CONFIGURACOES");
-for (int i = 0; i < 4; i++) {
-float ry = 132.0f + i * 62.0f;
-bool sel = (g_settings_idx == i);
-gl_fill_rect(44, ry, 872, 48, sel ? Color4{46, 204, 113, 255} : Color4{28, 37, 54, 255});
-gl_draw_text(62, ry + 17, 1.6f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242, 255, 255}, rows[i]);
-}
-}
-gl_fill_rect(0, 510, SCREEN_W, 34, {15, 20, 30, 255});
-gl_draw_text(18, 521, 1.4f, {190, 215, 240, 255}, g_status_msg);
-gl_draw_text(750, 521, 1.4f, {130, 150, 175, 255}, "[L1 / R1] MUDAR ABA");
-if (g_vkb_active) {
-draw_virtual_keyboard();
-}
-}
-int main() {
-sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
-sceSysmoduleLoadModule(SCE_SYSMODULE_HTTP);
-sceSysmoduleLoadModule(SCE_SYSMODULE_SSL);
-SceAppUtilInitParam app_init;
-SceAppUtilBootParam app_boot;
-memset(&app_init, 0, sizeof(app_init));
-memset(&app_boot, 0, sizeof(app_boot));
-sceAppUtilInit(&app_init, &app_boot);
-SceNetInitParam net_init;
-static char net_mem[1024 * 1024];
-net_init.memory = net_mem;
-net_init.size = sizeof(net_mem);
-net_init.flags = 0;
-sceNetInit(&net_init);
-sceNetCtlInit();
-sceHttpInit(1024 * 1024);
-sceSslInit(1024 * 1024);
-vglInit(0x1000000);
-vglWaitVblankStart(GL_TRUE);
-glViewport(0, 0, SCREEN_W, SCREEN_H);
-glMatrixMode(GL_PROJECTION);
-glLoadIdentity();
-glOrtho(0.0, SCREEN_W, SCREEN_H, 0.0, -1.0, 1.0);
-glMatrixMode(GL_MODELVIEW);
-glLoadIdentity();
-glEnable(GL_BLEND);
-glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-cloud_engine_init();
-sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
-sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
-load_config();
-init_default_epic_cloud_catalog();
-generate_real_qr_matrix(
-"epicgames.com",
-"EPIC-LOGIN",
-"ESCANEIE PARA GERAR O AUTH CODE"
-);
-SceCtrlData pad, old_pad;
-memset(&old_pad, 0, sizeof(old_pad));
-while (true) {
-sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
-sceCtrlPeekBufferPositive(0, &pad, 1);
-unsigned int pressed = pad.buttons & ~old_pad.buttons;
-old_pad = pad;
-if (g_gfn_login.active) {
-g_gfn_poll_timer++;
-if (g_gfn_poll_timer >= 240) {
-g_gfn_poll_timer = 0;
-std::string gfn_tok, gfn_usr;
-if (cloud_gfn_poll_device_login(g_gfn_login, gfn_tok, gfn_usr)) {
-snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
-snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", gfn_usr.c_str());
-save_config();
-g_status_msg = "GeForce NOW pareado com sucesso! Pronto para jogar!";
-}
-}
-}
-if (g_vkb_active) {
-handle_virtual_keyboard_input(pressed);
-} else if (g_streaming) {
-cloud_session_update(pad, g_cfg.touch_rear_triggers);
-if ((pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_SELECT) && (pad.buttons & SCE_CTRL_LTRIGGER)) {
-cloud_session_stop();
-g_streaming = false;
-g_status_msg = "Sessao Cloud encerrada.";
-}
-} else {
-if (pressed & SCE_CTRL_LTRIGGER) {
-g_tab = (AppTab)((g_tab + 2) % 3);
-} else if (pressed & SCE_CTRL_RTRIGGER) {
-g_tab = (AppTab)((g_tab + 1) % 3);
-}
-if (g_tab == TAB_CATALOG) {
-int total = (int)g_filtered_indices.size();
-if (total > 0) {
-if ((pressed & SCE_CTRL_RIGHT) && g_selected_idx + 1 < total) g_selected_idx++;
-if ((pressed & SCE_CTRL_LEFT) && g_selected_idx - 1 >= 0) g_selected_idx--;
-if ((pressed & SCE_CTRL_DOWN) && g_selected_idx + 3 < total) g_selected_idx += 3;
-if ((pressed & SCE_CTRL_UP) && g_selected_idx - 3 >= 0) g_selected_idx -= 3;
+g_selected_idx -= 3;
 if (pressed & SCE_CTRL_TRIANGLE) {
 GameItem& sel = g_all_games[g_filtered_indices[g_selected_idx]];
 sel.favorite = !sel.favorite;
