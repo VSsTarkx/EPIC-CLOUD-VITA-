@@ -64,19 +64,22 @@ static std::string http_json_call(const std::string& url,
                                   const std::string& auth_header,
                                   const std::string& content_type = "application/json") {
     std::string response;
-    int tpl = sceHttpCreateTemplate("Mozilla/5.0 (Windows NT 10.0; Win64; Win64) GeForceNOW/2.0.68", SCE_HTTP_VERSION_1_1, SCE_TRUE);
-    if (tpl < 0) return "";
+    int tpl = sceHttpCreateTemplate("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36", SCE_HTTP_VERSION_1_1, SCE_TRUE);
+    if (tpl < 0) return "ERR_TPL";
 
     sceHttpSetResolveTimeOut(tpl, 8 * 1000 * 1000);
     sceHttpSetConnectTimeOut(tpl, 8 * 1000 * 1000);
     sceHttpSetSendTimeOut(tpl, 8 * 1000 * 1000);
-    sceHttpSetRecvTimeOut(tpl, 8 * 1000 * 1000);
+    sceHttpSetRecvTimeOut(tpl, 10 * 1000 * 1000);
     sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
+    sceHttpsEnableOption(SCE_HTTPS_FLAG_SNI);
 
     int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
     if (conn < 0) {
         sceHttpDeleteTemplate(tpl);
-        return "";
+        char err[64];
+        snprintf(err, sizeof(err), "ERR_CONN_0x%08X", conn);
+        return err;
     }
 
     int m = SCE_HTTP_METHOD_GET;
@@ -85,27 +88,43 @@ static std::string http_json_call(const std::string& url,
 
     int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
     if (req >= 0) {
-        if (!auth_header.empty()) {
-            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-        if (!body.empty() || method == "POST") {
-            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
         sceHttpAddRequestHeader(req, "Accept", "application/json", SCE_HTTP_HEADER_OVERWRITE);
         sceHttpAddRequestHeader(req, "Origin", "https://geforcenow.com", SCE_HTTP_HEADER_OVERWRITE);
         sceHttpAddRequestHeader(req, "Referer", "https://geforcenow.com", SCE_HTTP_HEADER_OVERWRITE);
+        sceHttpAddRequestHeader(req, "NV-Client-Id", "GFN-PC", SCE_HTTP_HEADER_OVERWRITE);
         sceHttpAddRequestHeader(req, "NV-Device-OS", "WINDOWS", SCE_HTTP_HEADER_OVERWRITE);
-        sceHttpAddRequestHeader(req, "NV-Device-Type", "DESKTOP", SCE_HTTP_HEADER_OVERWRITE);
-        sceHttpAddRequestHeader(req, "NV-Client-Streamer", "WEBRTC", SCE_HTTP_HEADER_OVERWRITE);
-
-        if (sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size()) >= 0) {
-            char buf[4096];
+        if (!content_type.empty()) {
+            sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+        }
+        if (!auth_header.empty()) {
+            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+        }
+        int send_ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
+        if (send_ret >= 0) {
+            int status = 0;
+            sceHttpGetStatusCode(req, &status);
+            char buf[2048];
             int n = 0;
             while ((n = sceHttpReadData(req, buf, sizeof(buf))) > 0) {
                 response.append(buf, n);
             }
+            if (response.empty()) {
+                char st_buf[64];
+                snprintf(st_buf, sizeof(st_buf), "HTTP_%d_EMPTY", status);
+                response = st_buf;
+            }
+        } else {
+            char err[64];
+            snprintf(err, sizeof(err), "ERR_SSL_0x%08X", send_ret);
+            response = err;
         }
         sceHttpDeleteRequest(req);
+    }
+    sceHttpDeleteConnection(conn);
+    sceHttpDeleteTemplate(tpl);
+    return response;
+}
+
     }
     sceHttpDeleteConnection(conn);
     sceHttpDeleteTemplate(tpl);
