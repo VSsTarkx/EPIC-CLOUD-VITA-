@@ -22,6 +22,9 @@ target_link_libraries(${PROJECT_NAME}
   imgui
   opus
   curl
+  ssl
+  crypto
+  zstd
   mbedtls
   mbedx509
   mbedcrypto
