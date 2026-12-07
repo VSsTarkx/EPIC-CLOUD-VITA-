@@ -184,11 +184,13 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     std::string ucode = json_get_str(res, "user_code");
     std::string dcode = json_get_str(res, "device_code");
     std::string vurl  = json_get_str(res, "verification_uri");
+    std::string vcomp = json_get_str(res, "verification_uri_complete");
 
     if (!ucode.empty() && !dcode.empty()) {
         out_login.user_code = ucode;
         out_login.device_code = dcode;
-        if (!vurl.empty()) out_login.verification_url = vurl;
+        if (!vcomp.empty()) out_login.verification_url = vcomp;
+        else if (!vurl.empty()) out_login.verification_url = vurl;
         out_login.status_text = "Acesse " + out_login.verification_url + " e digite o codigo: " + ucode;
         return true;
     }
@@ -212,7 +214,9 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
         "application/x-www-form-urlencoded"
     );
 
-    std::string token = json_get_str(res, "access_token");
+    std::string token = json_get_str(res, "id_token");
+    if (token.empty()) token = json_get_str(res, "access_token");
+
     if (!token.empty()) {
         out_access_token = token;
         out_user_name = "GeForce NOW Connected";
@@ -278,9 +282,9 @@ static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
 }
 
 static void render_stream_telemetry_overlay(uint32_t frame_num, bool connected_udp) {
-    MutexLock lk(g_frame_mtx);
-    for (int y = 0; y < STREAM_H; y++) {
-        uint8_t r = (uint8_t)(10 + (y * 12) / STREAM_H);
+MutexLock lk(g_frame_mtx);
+for (int y = 0; y < STREAM_H; y++) {
+uint8_t r = (uint8_t)(10 + (y * 12) / STREAM_H);
 uint8_t g = (uint8_t)(16 + (y * 28) / STREAM_H);
 uint8_t b = (uint8_t)(24 + (y * 22) / STREAM_H);
 uint32_t pix = (0xFFu << 24) | ((uint32_t)b << 16) | ((uint32_t)g << 8) | r;
@@ -309,6 +313,7 @@ g_stats.status_text = "Solicitando maquina RTX na nuvem (" + g_cur_provider + ")
 g_stats.packets_received = 0;
 g_stats.frames_decoded = 0;
 }
+const std::string gfn_session_endpoint = "nvidiagrid.net";
 if (g_cur_provider == "GeForce NOW") {
 std::string payload = std::string(R"({"sessionRequestData":{"appId":")") + g_cur_app_name +
 R"(","internalTitle":")" + g_cur_title +
@@ -318,7 +323,7 @@ R"("}],"sdrSettings":null,"surroundAudioInfo":null,"remoteControllersBitmap":1,"
 g_cur_app_name + R"("}})";
 std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
 std::string res = http_json_call(
-"nvidiagrid.net",
+gfn_session_endpoint,
 "POST",
 payload,
 auth
@@ -338,7 +343,7 @@ g_stats.status_text = "Token GeForce NOW expirado ou servidor ocupado. Renove na
 }
 } else {
 while (g_worker_running) {
-std::string poll_url = "nvidiagrid.net" + g_session_id;
+std::string poll_url = gfn_session_endpoint + "/" + g_session_id;
 std::string poll_res = http_json_call(poll_url, "GET", "", auth);
 int status_code = json_get_int(poll_res, "status", 2);
 int queue_pos   = json_get_int(poll_res, "queuePosition", q_pos);
@@ -418,7 +423,7 @@ g_udp_sock = -1;
 }
 if (!g_session_id.empty() && g_cur_provider == "GeForce NOW") {
 std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
-http_json_call("nvidiagrid.net" + g_session_id, "DELETE", "", auth);
+http_json_call(gfn_session_endpoint + "/" + g_session_id, "DELETE", "", auth);
 g_session_id.clear();
 }
 return sceKernelExitDeleteThread(0);
