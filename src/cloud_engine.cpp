@@ -37,7 +37,7 @@ static SceUID g_stats_mtx = -1;
 static SceUID g_frame_mtx = -1;
 static SceUID g_input_mtx = -1;
 
-static CloudStats g_stats = {CLOUD_STATE_IDLE, 0, 0, 0, 10000, 0, "Aguardando sessao..."};
+static CloudStats g_stats = {CLOUD_STATE_IDLE, 0, 0, 0, 10000, 0, 0, "Aguardando sessao..."};
 static std::atomic<bool> g_worker_running(false);
 static SceUID g_worker_thid = -1;
 
