@@ -67,10 +67,10 @@ static std::string http_json_call(const std::string& url,
     int tpl = sceHttpCreateTemplate("Mozilla/5.0 (Windows NT 10.0; Win64; x64) GeForceNOW/2.0.68", SCE_HTTP_VERSION_1_1, SCE_TRUE);
     if (tpl < 0) return "";
 
-    sceHttpSetResolveTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetConnectTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetSendTimeOut(tpl, 5 * 1000 * 1000);
-    sceHttpSetRecvTimeOut(tpl, 5 * 1000 * 1000);
+    sceHttpSetResolveTimeOut(tpl, 8 * 1000 * 1000);
+    sceHttpSetConnectTimeOut(tpl, 8 * 1000 * 1000);
+    sceHttpSetSendTimeOut(tpl, 8 * 1000 * 1000);
+    sceHttpSetRecvTimeOut(tpl, 8 * 1000 * 1000);
     sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
 
     int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
@@ -92,6 +92,8 @@ static std::string http_json_call(const std::string& url,
             sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
         }
         sceHttpAddRequestHeader(req, "Accept", "application/json", SCE_HTTP_HEADER_OVERWRITE);
+        sceHttpAddRequestHeader(req, "Origin", "https://geforcenow.com", SCE_HTTP_HEADER_OVERWRITE);
+        sceHttpAddRequestHeader(req, "Referer", "https://geforcenow.com", SCE_HTTP_HEADER_OVERWRITE);
         sceHttpAddRequestHeader(req, "NV-Device-OS", "WINDOWS", SCE_HTTP_HEADER_OVERWRITE);
         sceHttpAddRequestHeader(req, "NV-Device-Type", "DESKTOP", SCE_HTTP_HEADER_OVERWRITE);
         sceHttpAddRequestHeader(req, "NV-Client-Streamer", "WEBRTC", SCE_HTTP_HEADER_OVERWRITE);
@@ -190,14 +192,15 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
         out_login.user_code = ucode;
         out_login.device_code = dcode;
         if (!vcomp.empty()) out_login.verification_url = vcomp;
-        else if (!vurl.empty()) out_login.verification_url = vurl;
-        out_login.status_text = "Acesse " + out_login.verification_url + " e digite o codigo: " + ucode;
+        else if (!vurl.empty()) out_login.verification_url = vurl + "?user_code=" + ucode;
+        out_login.status_text = "Escaneie o QR ou digite o codigo: " + ucode;
         return true;
     }
 
-    out_login.user_code = "GFN-VITA";
+    out_login.user_code = "ERRO-API";
     out_login.device_code = "";
-    out_login.status_text = "Use a opcao 4 (Token Manual) se preferir login direto.";
+    out_login.verification_url = "https://nvidia.com";
+    out_login.status_text = "Falha ao gerar codigo NVIDIA. Tente a opcao 4 (Token Manual).";
     return false;
 }
 
@@ -267,20 +270,19 @@ static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
     int16_t rx = ((int)pad.rx - 128) * 256;
     int16_t ry = ((int)pad.ry - 128) * 256;
 
-    pkt[0] = 0x02;
-    pkt[1] = 0x00;
-    memcpy(pkt + 2, &buttons, 2);
-    pkt[4] = lt;
-    pkt[5] = rt;
-    memcpy(pkt + 6,  &lx, 2);
-    memcpy(pkt + 8,  &ly, 2);
-    memcpy(pkt + 10, &rx, 2);
-    memcpy(pkt + 12, &ry, 2);
-    pkt[14] = 0;
-    pkt[15] = 0;
-    out_len = 16;
+pkt[0] = 0x02;
+pkt[1] = 0x00;
+memcpy(pkt + 2, &buttons, 2);
+pkt[4] = lt;
+pkt[5] = rt;
+memcpy(pkt + 6,  &lx, 2);
+memcpy(pkt + 8,  &ly, 2);
+memcpy(pkt + 10, &rx, 2);
+memcpy(pkt + 12, &ry, 2);
+pkt[14] = 0;
+pkt[15] = 0;
+out_len = 16;
 }
-
 static void render_stream_telemetry_overlay(uint32_t frame_num, bool connected_udp) {
 MutexLock lk(g_frame_mtx);
 for (int y = 0; y < STREAM_H; y++) {
