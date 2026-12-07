@@ -72,7 +72,6 @@ static std::string http_json_call(const std::string& url,
     sceHttpSetSendTimeOut(tpl, 8 * 1000 * 1000);
     sceHttpSetRecvTimeOut(tpl, 10 * 1000 * 1000);
     sceHttpsDisableOption(SCE_HTTPS_FLAG_SERVER_VERIFY);
-    sceHttpsEnableOption(SCE_HTTPS_FLAG_SNI);
 
     int conn = sceHttpCreateConnectionWithURL(tpl, url.c_str(), SCE_TRUE);
     if (conn < 0) {
@@ -125,11 +124,6 @@ static std::string http_json_call(const std::string& url,
     return response;
 }
 
-    }
-    sceHttpDeleteConnection(conn);
-    sceHttpDeleteTemplate(tpl);
-    return response;
-}
 
 static std::string json_get_str(const std::string& json, const std::string& key) {
     std::string pat = "\"" + key + "\"";
