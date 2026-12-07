@@ -275,18 +275,6 @@ row[x] = accent;
 }
 g_frame_dirty = true;
 }
-static std::string resolve_gfn_app_id(const std::string& app_name) {
-    if (app_name == "Fortnite")       return "100083111";
-    if (app_name == "RocketLeague")   return "100645411";
-    if (app_name == "FallGuys")       return "100754211";
-    if (app_name == "GenshinImpact")  return "100931411";
-    if (app_name == "Control")        return "100182111";
-    if (app_name == "DeathStranding") return "100349711";
-    if (app_name == "TombRaider")     return "100051611";
-    if (app_name == "Cyberpunk2077")  return "100167411";
-    if (app_name == "Witcher3")       return "100018111";
-    if (app_name == "DyingLight2")    return "100811111";
-    return app_name;
 }
 
 static int cloud_worker_thread(SceSize args, void* argp) {
@@ -300,11 +288,11 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    const std::string gfn_base_url = "https://nvidiagrid.net";
+    const std::string gfn_base_url = std::string("https://") + "abya.cloudmatchbeta.nvidiagrid.net/v2/session";
     const std::string gfn_session_endpoint = gfn_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR";
 
     if (g_cur_provider == "GeForce NOW") {
-        std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
+        std::string gfn_app_id = (g_cur_app_name == "Fortnite") ? "100083111" : g_cur_app_name;
         std::string payload = std::string(R"({"sessionRequestData":{"appId":")") + gfn_app_id +
             R"(","internalTitle":")" + g_cur_title +
             R"(","availableSupportedControllers":[1],"networkTestSessionId":"vita-cloud-01","parentSessionId":null,"clientIdentification":"GFN-PC","deviceHashId":"psvita-epic-cloud-001","clientVersion":"30.0","sdkVersion":"1.0","streamerVersion":1,"clientPlatformName":"windows","clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"useOps":true,"audioMode":2,"metaData":[{"key":"SubSessionId","value":"epic-)" +
