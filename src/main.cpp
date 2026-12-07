@@ -113,6 +113,7 @@ static const char* VKB_ROWS_UPPER[4] = {
     "QWERTYUIOP{}",
     "ASDFGHJKL:\">",
     "ZXCVBNM<?~?="
+void open_virtual_keyboard(int target, const std::string& title, const std::string& initial_text);
 };
 
 static const uint8_t FONT5X7[][5] = {
@@ -464,18 +465,14 @@ g_selected_idx = std::max(0, (int)g_filtered_indices.size() - 1);
 }
 }
 
-### `src/main.cpp` completo e corrigido (Parte 2 de 2)
-*(Cole exatamente na linha seguinte à Parte 1).*
-
-```cpp
-void open_virtual_keyboard(int target, const std::string& title, const std::string& initial) {
+void open_virtual_keyboard(int target, const std::string& title, const std::string& initial_text) {
+    g_vkb_active = true;
     g_vkb_target = target;
     g_vkb_title = title;
-    g_vkb_buffer = initial;
-    g_vkb_row = 1;
+    g_vkb_buffer = initial_text;
+    g_vkb_row = 0;
     g_vkb_col = 0;
     g_vkb_shift = false;
-    g_vkb_active = true;
 }
 
 void commit_virtual_keyboard() {
