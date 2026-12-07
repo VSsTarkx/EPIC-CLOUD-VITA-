@@ -79,10 +79,11 @@ static bool g_only_favorites = false;
 static int g_settings_idx = 0;
 static int g_account_idx = 0;
 
-// Pareamento GeForce NOW em threads assincronas
+// Pareamento GeForce NOW / Wi-Fi Local
 static GfnDeviceLogin g_gfn_login = {false, "", "", "", ""};
 static std::atomic<bool> g_gfn_starting(false);
 static std::atomic<bool> g_gfn_polling(false);
+static std::atomic<bool> g_local_pair_running(false);
 static int g_gfn_poll_timer = 0;
 
 // QR Code ISO/IEC 18004 real (via qrcodegen)
@@ -116,6 +117,7 @@ static const char* VKB_ROWS_UPPER[4] = {
 };
 
 void open_virtual_keyboard(int target, const std::string& title, const std::string& initial_text);
+void authenticate_epic_direct(const std::string& auth_code);
 
 static const uint8_t FONT5X7[][5] = {
     {0x00,0x00,0x00,0x00,0x00}, // ' ' (32)
@@ -184,7 +186,6 @@ static const uint8_t FONT5X7[][5] = {
     {0x40,0x40,0x40,0x40,0x40}, // '_'
 };
 
-// URLs completas das APIs Epic Games & NVIDIA GeForce NOW
 static std::string make_epic_login_url() {
     return "https://epicgames.com";
 }
@@ -317,9 +318,9 @@ std::string vita_https_request(const std::string& url, const std::string& method
     int req = sceHttpCreateRequestWithURL(conn, m, url.c_str(), body.size());
     if (req >= 0) {
         if (!auth_header.empty()) {
-            sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
-        }
-        if (method == "POST") {
+sceHttpAddRequestHeader(req, "Authorization", auth_header.c_str(), SCE_HTTP_HEADER_OVERWRITE);
+}
+if (method == "POST") {
 sceHttpAddRequestHeader(req, "Content-Type", content_type.c_str(), SCE_HTTP_HEADER_OVERWRITE);
 }
 int ret = sceHttpSendRequest(req, body.empty() ? nullptr : body.c_str(), body.size());
@@ -465,226 +466,320 @@ if (g_selected_idx >= (int)g_filtered_indices.size()) {
 g_selected_idx = std::max(0, (int)g_filtered_indices.size() - 1);
 }
 }
-
 void open_virtual_keyboard(int target, const std::string& title, const std::string& initial_text) {
-    g_vkb_active = true;
-    g_vkb_target = target;
-    g_vkb_title = title;
-    g_vkb_buffer = initial_text;
-    g_vkb_row = 0;
-    g_vkb_col = 0;
-    g_vkb_shift = false;
+g_vkb_active = true;
+g_vkb_target = target;
+g_vkb_title = title;
+g_vkb_buffer = initial_text;
+g_vkb_row = 0;
+g_vkb_col = 0;
+g_vkb_shift = false;
 }
-
 void commit_virtual_keyboard() {
-    g_vkb_active = false;
-    if (g_vkb_target == 1) {
-        g_search_query = g_vkb_buffer;
-        rebuild_filtered_catalog();
-        g_status_msg = g_search_query.empty() ? "Filtro de busca limpo." : ("Buscando por: " + g_search_query);
-    } else if (g_vkb_target == 2) {
-        authenticate_epic_direct(g_vkb_buffer);
-    } else if (g_vkb_target == 3) {
-        snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", g_vkb_buffer.c_str());
-        snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "GFN Linked");
-        save_config();
-        g_status_msg = "Token GeForce NOW / xCloud salvo diretamente no PS Vita!";
-    }
+g_vkb_active = false;
+if (g_vkb_target == 1) {
+g_search_query = g_vkb_buffer;
+rebuild_filtered_catalog();
+g_status_msg = g_search_query.empty() ? "Filtro de busca limpo." : ("Buscando por: " + g_search_query);
+} else if (g_vkb_target == 2) {
+authenticate_epic_direct(g_vkb_buffer);
+} else if (g_vkb_target == 3) {
+snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", g_vkb_buffer.c_str());
+snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "GFN Linked");
+save_config();
+g_status_msg = "Token GeForce NOW / xCloud salvo diretamente no PS Vita!";
 }
-
+}
 void handle_virtual_keyboard_input(unsigned int pressed) {
-    if (pressed & SCE_CTRL_UP)    g_vkb_row = (g_vkb_row + 4) % 5;
-    if (pressed & SCE_CTRL_DOWN)  g_vkb_row = (g_vkb_row + 1) % 5;
-    if (pressed & SCE_CTRL_LEFT)  g_vkb_col = (g_vkb_col + 11) % 12;
-    if (pressed & SCE_CTRL_RIGHT) g_vkb_col = (g_vkb_col + 1) % 12;
-    if (pressed & SCE_CTRL_LTRIGGER) g_vkb_shift = !g_vkb_shift;
-    if (pressed & SCE_CTRL_RTRIGGER) g_vkb_buffer.push_back(' ');
-    if (pressed & SCE_CTRL_SQUARE) {
-        if (!g_vkb_buffer.empty()) g_vkb_buffer.pop_back();
-    }
-    if (pressed & SCE_CTRL_TRIANGLE) {
-        g_vkb_buffer.clear();
-    }
-    if (pressed & SCE_CTRL_CROSS) {
-        if (g_vkb_row < 4) {
-            const char* row_str = g_vkb_shift ? VKB_ROWS_UPPER[g_vkb_row] : VKB_ROWS_LOWER[g_vkb_row];
-            g_vkb_buffer.push_back(row_str[g_vkb_col]);
-        } else {
-            if (g_vkb_col < 3) g_vkb_shift = !g_vkb_shift;
-            else if (g_vkb_col < 6) g_vkb_buffer.push_back(' ');
-            else if (g_vkb_col < 9) {
-                if (!g_vkb_buffer.empty()) g_vkb_buffer.pop_back();
-            } else {
-                commit_virtual_keyboard();
-            }
-        }
-    }
-    if (pressed & SCE_CTRL_START) {
-        commit_virtual_keyboard();
-    }
-    if (pressed & SCE_CTRL_CIRCLE) {
-        g_vkb_active = false;
-        g_status_msg = "Entrada cancelada.";
-    }
+if (pressed & SCE_CTRL_UP)    g_vkb_row = (g_vkb_row + 4) % 5;
+if (pressed & SCE_CTRL_DOWN)  g_vkb_row = (g_vkb_row + 1) % 5;
+if (pressed & SCE_CTRL_LEFT)  g_vkb_col = (g_vkb_col + 11) % 12;
+if (pressed & SCE_CTRL_RIGHT) g_vkb_col = (g_vkb_col + 1) % 12;
+if (pressed & SCE_CTRL_LTRIGGER) g_vkb_shift = !g_vkb_shift;
+if (pressed & SCE_CTRL_RTRIGGER) g_vkb_buffer.push_back(' ');
+if (pressed & SCE_CTRL_SQUARE) {
+if (!g_vkb_buffer.empty()) g_vkb_buffer.pop_back();
 }
-
+if (pressed & SCE_CTRL_TRIANGLE) {
+g_vkb_buffer.clear();
+}
+if (pressed & SCE_CTRL_CROSS) {
+if (g_vkb_row < 4) {
+const char* row_str = g_vkb_shift ? VKB_ROWS_UPPER[g_vkb_row] : VKB_ROWS_LOWER[g_vkb_row];
+g_vkb_buffer.push_back(row_str[g_vkb_col]);
+} else {
+if (g_vkb_col < 3) g_vkb_shift = !g_vkb_shift;
+else if (g_vkb_col < 6) g_vkb_buffer.push_back(' ');
+else if (g_vkb_col < 9) {
+if (!g_vkb_buffer.empty()) g_vkb_buffer.pop_back();
+} else {
+commit_virtual_keyboard();
+}
+}
+}
+if (pressed & SCE_CTRL_START) {
+commit_virtual_keyboard();
+}
+if (pressed & SCE_CTRL_CIRCLE) {
+g_vkb_active = false;
+g_status_msg = "Entrada cancelada.";
+}
+}
 void draw_virtual_keyboard() {
-    if (!g_vkb_active) return;
-    gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {5, 8, 14, 215});
-    gl_fill_rect(120, 72, 720, 400, {20, 27, 40, 255});
-    gl_fill_rect(120, 72, 720, 4, {46, 204, 113, 255});
-    gl_draw_text(142, 90, 1.8f, {46, 204, 113, 255}, g_vkb_title);
-    gl_fill_rect(142, 124, 676, 42, {12, 17, 26, 255});
-    std::string disp = g_vkb_buffer.size() > 44 ? g_vkb_buffer.substr(g_vkb_buffer.size() - 44) : g_vkb_buffer;
-    gl_draw_text(154, 138, 1.8f, {255, 255, 255, 255}, disp + "_");
-    for (int r = 0; r < 4; r++) {
-        const char* row_str = g_vkb_shift ? VKB_ROWS_UPPER[r] : VKB_ROWS_LOWER[r];
-        for (int c = 0; c < 12; c++) {
-            float kx = 142.0f + c * 56.5f;
-            float ky = 182.0f + r * 48.0f;
-            bool sel = (g_vkb_row == r && g_vkb_col == c);
-            gl_fill_rect(kx, ky, 50, 40, sel ? Color4{46, 204, 113, 255} : Color4{32, 42, 60, 255});
-            char ch_str[2] = {row_str[c], 0};
-            gl_draw_text(kx + 19, ky + 13, 1.9f, sel ? Color4{10, 15, 20, 255} : Color4{240, 245, 255, 255}, ch_str);
-        }
-    }
-    const char* action_labels[4] = {"[L1] SHIFT", "[R1] ESPACO", "[QUAD] APAGAR", "[START] OK"};
-    for (int b = 0; b < 4; b++) {
-        float bx = 142.0f + b * 170.0f;
-        float by = 378.0f;
-        bool sel = (g_vkb_row == 4 && (g_vkb_col / 3) == b);
-        Color4 bg = (b == 3) ? Color4{46, 204, 113, 255} : (sel ? Color4{241, 196, 15, 255} : Color4{36, 48, 68, 255});
-        gl_fill_rect(bx, by, 162, 40, bg);
-        gl_draw_text(bx + 12, by + 14, 1.4f, (b == 3 || sel) ? Color4{10, 15, 20, 255} : Color4{235, 240, 250, 255}, action_labels[b]);
-    }
-    gl_draw_text(142, 436, 1.3f, {160, 185, 215, 255}, "[X] SELECIONAR  |  [TRIANGULO] LIMPAR TUDO  |  [CIRCULO] CANCELAR");
+if (!g_vkb_active) return;
+gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {5, 8, 14, 215});
+gl_fill_rect(120, 72, 720, 400, {20, 27, 40, 255});
+gl_fill_rect(120, 72, 720, 4, {46, 204, 113, 255});
+gl_draw_text(142, 90, 1.8f, {46, 204, 113, 255}, g_vkb_title);
+gl_fill_rect(142, 124, 676, 42, {12, 17, 26, 255});
+std::string disp = g_vkb_buffer.size() > 44 ? g_vkb_buffer.substr(g_vkb_buffer.size() - 44) : g_vkb_buffer;
+gl_draw_text(154, 138, 1.8f, {255, 255, 255, 255}, disp + "_");
+for (int r = 0; r < 4; r++) {
+const char* row_str = g_vkb_shift ? VKB_ROWS_UPPER[r] : VKB_ROWS_LOWER[r];
+for (int c = 0; c < 12; c++) {
+float kx = 142.0f + c * 56.5f;
+float ky = 182.0f + r * 48.0f;
+bool sel = (g_vkb_row == r && g_vkb_col == c);
+gl_fill_rect(kx, ky, 50, 40, sel ? Color4{46, 204, 113, 255} : Color4{32, 42, 60, 255});
+char ch_str[2] = {row_str[c], 0};
+gl_draw_text(kx + 19, ky + 13, 1.9f, sel ? Color4{10, 15, 20, 255} : Color4{240, 245, 255, 255}, ch_str);
 }
-
-static int gfn_pair_worker(SceSize args, void* argp) {
-    (void)args;
-    (void)argp;
-    GfnDeviceLogin tmp;
-    bool ok = cloud_gfn_start_device_login(tmp);
-    g_gfn_login = tmp;
-    if (ok && !tmp.user_code.empty()) {
-        g_status_msg = "Autorize no celular! Codigo: " + tmp.user_code;
-        std::string link_url = make_gfn_link_url(tmp.verification_url, tmp.user_code);
-        generate_real_qr_matrix(link_url, "GFN-LINK", "ESCANEIE PARA ATIVAR O GFN");
-    } else {
-        g_status_msg = tmp.status_text.empty() ? "Abra https://www.nvidia.com/nv-link no celular." : tmp.status_text;
-        generate_real_qr_matrix(make_gfn_link_url(tmp.verification_url), "GFN-LINK", "NVIDIA.COM/NV-LINK");
-    }
-    g_gfn_starting = false;
-    return sceKernelExitDeleteThread(0);
 }
+const char* action_labels[4] = {"[L1] SHIFT", "[R1] ESPACO", "[QUAD] APAGAR", "[START] OK"};
+for (int b = 0; b < 4; b++) {
+float bx = 142.0f + b * 170.0f;
+float by = 378.0f;
+bool sel = (g_vkb_row == 4 && (g_vkb_col / 3) == b);
+Color4 bg = (b == 3) ? Color4{46, 204, 113, 255} : (sel ? Color4{241, 196, 15, 255} : Color4{36, 48, 68, 255});
+gl_fill_rect(bx, by, 162, 40, bg);
+gl_draw_text(bx + 12, by + 14, 1.4f, (b == 3 || sel) ? Color4{10, 15, 20, 255} : Color4{235, 240, 250, 255}, action_labels[b]);
+}
+gl_draw_text(142, 436, 1.3f, {160, 185, 215, 255}, "[X] SELECIONAR  |  [TRIANGULO] LIMPAR TUDO  |  [CIRCULO] CANCELAR");
+}
+static std::string url_decode(const std::string& str) {
+std::string ret;
+for (size_t i = 0; i < str.size(); i++) {
+if (str[i] == '+') ret += ' ';
+else if (str[i] == '%' && i + 2 < str.size()) {
+int val = 0;
+sscanf(str.substr(i + 1, 2).c_str(), "%x", &val);
+ret += (char)val;
+i += 2;
+} else {
+ret += str[i];
+}
+}
+return ret;
+}
+static std::string extract_form_field(const std::string& body, const std::string& field) {
+std::string key = field + "=";
+size_t pos = body.find(key);
+if (pos == std::string::npos) return "";
+size_t start = pos + key.size();
+size_t end = body.find('&', start);
+std::string raw = (end == std::string::npos) ? body.substr(start) : body.substr(start, end - start);
+return url_decode(raw);
+}
+static int local_pair_http_thread(SceSize args, void* argp) {
+(void)args;
+(void)argp;
+int srv = sceNetSocket("VitaPairWeb", SCE_NET_AF_INET, SCE_NET_SOCK_STREAM, 0);
+if (srv < 0) {
+g_local_pair_running = false;
+return sceKernelExitDeleteThread(0);
+}
+int yes = 1;
+sceNetSetsockopt(srv, SCE_NET_SOL_SOCKET, SCE_NET_SO_REUSEADDR, &yes, sizeof(yes));
+int nonblock = 1;
+sceNetSetsockopt(srv, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
+SceNetSockaddrIn addr;
+memset(&addr, 0, sizeof(addr));
+addr.sin_len = sizeof(addr);
+addr.sin_family = SCE_NET_AF_INET;
+addr.sin_port = sceNetHtons(8080);
+addr.sin_addr.s_addr = SCE_NET_INADDR_ANY;
+if (sceNetBind(srv, (SceNetSockaddr*)&addr, sizeof(addr)) < 0 || sceNetListen(srv, 4) < 0) {
+sceNetSocketClose(srv);
+g_local_pair_running = false;
+return sceKernelExitDeleteThread(0);
+}
+while (g_local_pair_running) {
+SceNetSockaddrIn cli_addr;
+unsigned int cli_len = sizeof(cli_addr);
+int cli = sceNetAccept(srv, (SceNetSockaddr*)&cli_addr, &cli_len);
+if (cli < 0) {
+sceKernelDelayThread(50 * 1000);
+continue;
+}
+char buf[4096];
+memset(buf, 0, sizeof(buf));
+sceKernelDelayThread(30 * 1000);
+int n = sceNetRecv(cli, buf, sizeof(buf) - 1, 0);
+if (n > 0) {
+std::string req(buf, n);
+if (req.find("POST /save") == 0) {
+size_t body_pos = req.find("\r\n\r\n");
+std::string body = (body_pos != std::string::npos) ? req.substr(body_pos + 4) : "";
+std::string gfn_tok = extract_form_field(body, "gfn_token");
+std::string epic_code = extract_form_field(body, "epic_code");
+if (!gfn_tok.empty()) {
+snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
+snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "GeForce NOW (ABYA)");
+save_config();
+g_gfn_login.active = false;
+g_status_msg = "GeForce NOW conectado via celular! Pronto para jogar!";
+}
+if (!epic_code.empty()) {
+authenticate_epic_direct(epic_code);
+}
+std::string ok_html =
+"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+""
+""
+"PS Vita Conectado!"
+"Os dados foram enviados para o seu PS Vita com sucesso. Pode voltar ao console e abrir o jogo!"
+"";
+sceNetSend(cli, ok_html.c_str(), ok_html.size(), 0);
+} else {
+std::string page =
+"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+""
+""
+"Pareamento Rapido - PS Vita"
+"Envie o acesso direto para o PS Vita sem precisar digitar no console:"
+""
+"Token GeForce NOW / ABYA:
+"
+"
 
+"
+"Auth Code Epic Games (Opcional - 32 digitos):
+"
+"
+
+"
+"ENVIAR PARA O PS VITA"
+"";
+sceNetSend(cli, page.c_str(), page.size(), 0);
+}
+}
+sceNetSocketClose(cli);
+}
+sceNetSocketClose(srv);
+return sceKernelExitDeleteThread(0);
+}
 static int gfn_poll_worker(SceSize args, void* argp) {
-    (void)args;
-    (void)argp;
-    std::string gfn_tok, gfn_usr;
-    if (cloud_gfn_poll_device_login(g_gfn_login, gfn_tok, gfn_usr)) {
-        snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
-        snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", gfn_usr.empty() ? "GFN Conectado" : gfn_usr.c_str());
-        g_gfn_login.active = false;
-        save_config();
-        g_status_msg = "GeForce NOW logado no Vita com sucesso! Pronto para jogar!";
-    }
-    g_gfn_polling = false;
-    return sceKernelExitDeleteThread(0);
+(void)args;
+(void)argp;
+std::string gfn_tok, gfn_usr;
+if (cloud_gfn_poll_device_login(g_gfn_login, gfn_tok, gfn_usr)) {
+snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", gfn_tok.c_str());
+snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", gfn_usr.empty() ? "GFN Conectado" : gfn_usr.c_str());
+g_gfn_login.active = false;
+save_config();
+g_status_msg = "GeForce NOW logado no Vita com sucesso! Pronto para jogar!";
 }
-
+g_gfn_polling = false;
+return sceKernelExitDeleteThread(0);
+}
 void trigger_gfn_pairing_async() {
-    if (g_gfn_starting) return;
-    g_gfn_starting = true;
-    g_status_msg = "Conectando aos servidores NVIDIA GeForce NOW...";
-    generate_real_qr_matrix(make_gfn_link_url(), "GFN-LINK", "NVIDIA.COM/NV-LINK");
-    SceUID th = sceKernelCreateThread("GfnPairWorker", gfn_pair_worker, 0x10000100, 0x10000, 0, 0, nullptr);
-    if (th >= 0) sceKernelStartThread(th, 0, nullptr);
-    else g_gfn_starting = false;
+SceNetCtlInfo info;
+memset(&info, 0, sizeof(info));
+if (sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) >= 0) {
+std::string local_url = std::string("http://") + info.ip_address + ":8080";
+g_gfn_login.active = true;
+g_gfn_login.verification_url = local_url;
+g_gfn_login.user_code = info.ip_address;
+generate_real_qr_matrix(local_url, "WIFI-PAIR", local_url);
+g_status_msg = "Escaneie o QR Code no celular (mesmo Wi-Fi do Vita)!";
+if (!g_local_pair_running) {
+g_local_pair_running = true;
+SceUID th = sceKernelCreateThread("LocalPairWeb", local_pair_http_thread, 0x10000100, 0x10000, 0, 0, nullptr);
+if (th >= 0) sceKernelStartThread(th, 0, nullptr);
+else g_local_pair_running = false;
 }
-
+} else {
+g_status_msg = "Conecte o PS Vita ao Wi-Fi primeiro!";
+}
+}
 void trigger_gfn_poll_async() {
-    if (g_gfn_polling || !g_gfn_login.active) return;
-    g_gfn_polling = true;
-    SceUID th = sceKernelCreateThread("GfnPollWorker", gfn_poll_worker, 0x10000100, 0x10000, 0, 0, nullptr);
-    if (th >= 0) sceKernelStartThread(th, 0, nullptr);
-    else g_gfn_polling = false;
+if (g_gfn_polling || !g_gfn_login.active || g_gfn_login.device_code.empty()) return;
+g_gfn_polling = true;
+SceUID th = sceKernelCreateThread("GfnPollWorker", gfn_poll_worker, 0x10000100, 0x10000, 0, 0, nullptr);
+if (th >= 0) sceKernelStartThread(th, 0, nullptr);
+else g_gfn_polling = false;
 }
-
 void start_direct_cloud_session(const GameItem& game) {
-    g_active_game = game.title;
-    g_active_provider = game.provider;
-    g_streaming = true;
-    g_status_msg = "Iniciando sessao real na nuvem para " + game.title + "...";
-    cloud_session_start(
-        game.provider,
-        game.app_name,
-        game.title,
-        g_cfg.epic_token,
-        g_cfg.gfn_token,
-        g_cfg.bitrate_kbps
-    );
+g_active_game = game.title;
+g_active_provider = game.provider;
+g_streaming = true;
+g_status_msg = "Iniciando sessao real na nuvem para " + game.title + "...";
+cloud_session_start(
+game.provider,
+game.app_name,
+game.title,
+g_cfg.epic_token,
+g_cfg.gfn_token,
+g_cfg.bitrate_kbps
+);
 }
-
 void draw_game_cover_card(const GameItem& g, float x, float y, float w, float h, bool selected) {
-    if (selected) {
-        gl_fill_rect(x - 4, y - 4, w + 8, h + 8, {46, 204, 113, 255});
-    }
-    gl_fill_rect(x, y, w, h, {22, 28, 40, 255});
-    float art_h = h * 0.68f;
-    gl_fill_rect(x + 2, y + 2, w - 4, art_h, g.accent);
-    gl_fill_rect(x + 2, y + art_h - 24, w - 4, 26, {10, 14, 22, 190});
-    char initials[4] = {0};
-    int idx = 0;
-    for (size_t i = 0; i < g.title.size() && idx < 2; i++) {
-        if (i == 0 || g.title[i - 1] == ' ') {
-            if (isalnum((unsigned char)g.title[i])) initials[idx++] = (char)toupper((unsigned char)g.title[i]);
-        }
-    }
-    gl_draw_text(x + w * 0.5f - 22.0f, y + art_h * 0.34f, 4.0f, {255, 255, 255, 235}, initials);
-    Color4 badge_col = (g.provider == "xCloud") ? Color4{16, 124, 16, 255} : Color4{118, 185, 0, 255};
-    float bw = (g.provider == "xCloud") ? 64.0f : 104.0f;
-    gl_fill_rect(x + 6, y + 6, bw, 20, badge_col);
-    gl_draw_text(x + 11, y + 11, 1.4f, {255, 255, 255, 255}, g.provider);
-    if (g.favorite) {
-        gl_fill_rect(x + w - 26, y + 6, 20, 20, {241, 196, 15, 255});
-        gl_draw_text(x + w - 20, y + 10, 1.6f, {15, 15, 15, 255}, "*");
-    }
-    std::string short_title = g.title.size() > 17 ? (g.title.substr(0, 15) + "..") : g.title;
-    std::string short_genre = g.genre.size() > 21 ? (g.genre.substr(0, 19) + "..") : g.genre;
-    gl_draw_text(x + 8, y + art_h + 10, 1.6f, {245, 248, 255, 255}, short_title);
-    gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
+if (selected) {
+gl_fill_rect(x - 4, y - 4, w + 8, h + 8, {46, 204, 113, 255});
 }
-
+gl_fill_rect(x, y, w, h, {22, 28, 40, 255});
+float art_h = h * 0.68f;
+gl_fill_rect(x + 2, y + 2, w - 4, art_h, g.accent);
+gl_fill_rect(x + 2, y + art_h - 24, w - 4, 26, {10, 14, 22, 190});
+char initials[4] = {0};
+int idx = 0;
+for (size_t i = 0; i < g.title.size() && idx < 2; i++) {
+if (i == 0 || g.title[i - 1] == ' ') {
+if (isalnum((unsigned char)g.title[i])) initials[idx++] = (char)toupper((unsigned char)g.title[i]);
+}
+}
+gl_draw_text(x + w * 0.5f - 22.0f, y + art_h * 0.34f, 4.0f, {255, 255, 255, 235}, initials);
+Color4 badge_col = (g.provider == "xCloud") ? Color4{16, 124, 16, 255} : Color4{118, 185, 0, 255};
+float bw = (g.provider == "xCloud") ? 64.0f : 104.0f;
+gl_fill_rect(x + 6, y + 6, bw, 20, badge_col);
+gl_draw_text(x + 11, y + 11, 1.4f, {255, 255, 255, 255}, g.provider);
+if (g.favorite) {
+gl_fill_rect(x + w - 26, y + 6, 20, 20, {241, 196, 15, 255});
+gl_draw_text(x + w - 20, y + 10, 1.6f, {15, 15, 15, 255}, "*");
+}
+std::string short_title = g.title.size() > 17 ? (g.title.substr(0, 15) + "..") : g.title;
+std::string short_genre = g.genre.size() > 21 ? (g.genre.substr(0, 19) + "..") : g.genre;
+gl_draw_text(x + 8, y + art_h + 10, 1.6f, {245, 248, 255, 255}, short_title);
+gl_draw_text(x + 8, y + art_h + 30, 1.3f, {140, 165, 195, 255}, short_genre);
+}
 void draw_qr_code(float x, float y, float pixel_size) {
-    if (!g_qr_ready || g_qr_matrix.empty()) return;
-    float total = g_qr_size * pixel_size;
-    float quiet = pixel_size * 4.0f;
-    gl_fill_rect(x - quiet, y - quiet, total + quiet * 2.0f, total + quiet * 2.0f, {255, 255, 255, 255});
-    for (int r = 0; r < g_qr_size; r++) {
-        for (int c = 0; c < g_qr_size; c++) {
-            if (g_qr_matrix[r * g_qr_size + c]) {
-                gl_fill_rect(x + c * pixel_size, y + r * pixel_size, pixel_size, pixel_size, {0, 0, 0, 255});
-            }
-        }
-    }
+if (!g_qr_ready || g_qr_matrix.empty()) return;
+float total = g_qr_size * pixel_size;
+float quiet = pixel_size * 4.0f;
+gl_fill_rect(x - quiet, y - quiet, total + quiet * 2.0f, total + quiet * 2.0f, {255, 255, 255, 255});
+for (int r = 0; r < g_qr_size; r++) {
+for (int c = 0; c < g_qr_size; c++) {
+if (g_qr_matrix[r * g_qr_size + c]) {
+gl_fill_rect(x + c * pixel_size, y + r * pixel_size, pixel_size, pixel_size, {0, 0, 0, 255});
 }
-
+}
+}
+}
 void render_ui() {
-    gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {11, 15, 23, 255});
-    if (g_streaming) {
-        cloud_session_render_video();
-        CloudStats st = cloud_session_get_stats();
-        gl_fill_rect(110, 88, 740, 355, {18, 24, 36, 235});
-        gl_fill_rect(110, 88, 740, 5, {46, 204, 113, 255});
-        gl_draw_text(135, 110, 2.2f, {46, 204, 113, 255}, "SESSAO CLOUD ATIVA - " + g_active_provider);
-        gl_draw_text(135, 148, 2.0f, {255, 255, 255, 255}, "JOGO: " + g_active_game);
-        gl_draw_text(135, 184, 1.6f, {185, 205, 230, 255}, "STATUS: " + st.status_text);
-        gl_draw_text(135, 214, 1.5f, {145, 175, 210, 255},
-                     "REGIAO: " + st.server_region + " | BITRATE: " + std::to_string(st.bitrate_kbps) + " KBPS");
-        gl_draw_text(135, 240, 1.5f, {145, 175, 210, 255},
-                     "PACOTES RTP: " + std::to_string(st.packets_received) +
-                     " | FRAMES H264: " + std::to_string(st.frames_decoded));
+gl_fill_rect(0, 0, SCREEN_W, SCREEN_H, {11, 15, 23, 255});
+if (g_streaming) {
+cloud_session_render_video();
+CloudStats st = cloud_session_get_stats();
+gl_fill_rect(110, 88, 740, 355, {18, 24, 36, 235});
+gl_fill_rect(110, 88, 740, 5, {46, 204, 113, 255});
+gl_draw_text(135, 110, 2.2f, {46, 204, 113, 255}, "SESSAO CLOUD ATIVA - " + g_active_provider);
+gl_draw_text(135, 148, 2.0f, {255, 255, 255, 255}, "JOGO: " + g_active_game);
+gl_draw_text(135, 184, 1.6f, {185, 205, 230, 255}, "STATUS: " + st.status_text);
+gl_draw_text(135, 214, 1.5f, {145, 175, 210, 255},
+"REGIAO: " + st.server_region + " | BITRATE: " + std::to_string(st.bitrate_kbps) + " KBPS");
+gl_draw_text(135, 240, 1.5f, {145, 175, 210, 255},
+"PACOTES RTP: " + std::to_string(st.packets_received) +
+" | FRAMES H264: " + std::to_string(st.frames_decoded));
 if (st.state == CLOUD_STATE_ERROR) {
 gl_fill_rect(135, 275, 690, 44, {65, 30, 30, 255});
 gl_draw_text(148, 290, 1.5f, {241, 196, 15, 255},
@@ -781,13 +876,13 @@ gl_draw_text(54, oy + 13, 1.4f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242,
 }
 if (g_gfn_login.active) {
 gl_fill_rect(42, 365, 504, 112, {24, 38, 52, 255});
-gl_draw_text(54, 378, 1.4f, {241, 196, 15, 255}, "ESCANEIE O QR OU ACESSE nvidia.com");
-gl_draw_text(54, 405, 2.5f, {46, 204, 113, 255}, "CODIGO: " + g_gfn_login.user_code);
-gl_draw_text(54, 445, 1.3f, {200, 215, 235, 255}, "LOGA AUTOMATICAMENTE NO VITA APOS CONFIRMAR...");
+gl_draw_text(54, 378, 1.4f, {241, 196, 15, 255}, "ESCANEIE O QR CODE NO CELULAR (MESMO WI-FI):");
+gl_draw_text(54, 405, 2.1f, {46, 204, 113, 255}, g_gfn_login.verification_url);
+gl_draw_text(54, 445, 1.3f, {200, 215, 235, 255}, "ENVIE O TOKEN PELO CELULAR PARA LOGAR NO VITA!");
 } else {
 gl_draw_text(42, 375, 1.3f, {170, 190, 220, 255}, "OPCAO 1+2: SINCRONIZA SUA BIBLIOTECA EPIC GAMES.");
-gl_draw_text(42, 398, 1.3f, {46, 204, 113, 255}, "OPCAO 3: ESCANEIE O QR E CONFIRME NO CELULAR PARA");
-gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "LOGAR AUTOMATICAMENTE NO GEFORCE NOW DO VITA.");
+gl_draw_text(42, 398, 1.3f, {46, 204, 113, 255}, "OPCAO 3: ABRE TELA NO CELULAR VIA WI-FI PARA");
+gl_draw_text(42, 421, 1.3f, {46, 204, 113, 255}, "CONECTAR SUA CONTA GEFORCE NOW / ABYA SEM DIGITAR.");
 }
 gl_fill_rect(584, 66, 352, 425, {18, 24, 36, 255});
 gl_draw_text(632, 82, 1.6f, {240, 245, 255, 255}, "ESCANEIE COM O CELULAR");
@@ -939,6 +1034,7 @@ memset(g_cfg.epic_token, 0, sizeof(g_cfg.epic_token));
 memset(g_cfg.gfn_user, 0, sizeof(g_cfg.gfn_user));
 memset(g_cfg.gfn_token, 0, sizeof(g_cfg.gfn_token));
 g_gfn_login.active = false;
+g_local_pair_running = false;
 save_config();
 g_status_msg = "Contas desconectadas.";
 }
@@ -965,6 +1061,7 @@ glClear(GL_COLOR_BUFFER_BIT);
 render_ui();
 vglSwapBuffers(GL_FALSE);
 }
+g_local_pair_running = false;
 cloud_engine_shutdown();
 sceKernelExitProcess(0);
 return 0;
