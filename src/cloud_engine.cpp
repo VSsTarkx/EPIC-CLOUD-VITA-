@@ -199,6 +199,7 @@ static int json_get_int(const std::string& json, const std::string& key, int def
     }
     return def_val;
 }
+
 bool cloud_engine_init() {
     g_stats_mtx = sceKernelCreateMutex("CloudStatsMtx", 0, 0, nullptr);
     g_frame_mtx = sceKernelCreateMutex("CloudFrameMtx", 0, 0, nullptr);
@@ -237,7 +238,7 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = false;
     out_login.user_code = "WIFI-PAIR";
     out_login.device_code = "";
-    out_login.verification_url = "https://geforcenow.com";
+    out_login.verification_url = std::string("https://") + "geforcenow.com";
     out_login.status_text = "Use o pareamento Wi-Fi pelo celular na Opcao 3.";
     return true;
 }
@@ -270,33 +271,30 @@ static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
     if (pad.buttons & SCE_CTRL_UP)        mask |= (1 << 8);
     if (pad.buttons & SCE_CTRL_DOWN)      mask |= (1 << 9);
     if (pad.buttons & SCE_CTRL_LEFT)      mask |= (1 << 10);
-    if (pad.buttons & SCE_CTRL_RIGHT)     mask |= (1 << 11);
-
-    uint8_t l2 = 0, r2 = 0;
-    if (rear_touch) {
-        SceTouchData touch;
-        memset(&touch, 0, sizeof(touch));
-        if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &touch, 1) > 0) {
-            for (int i = 0; i < touch.reportNum; i++) {
-                if (touch.report[i].x < 960) l2 = 255;
-                else r2 = 255;
-            }
-        }
-    }
-
-    memset(pkt, 0, 24);
-    pkt[0] = 'V'; pkt[1] = 'I'; pkt[2] = 'T'; pkt[3] = 'A';
-    pkt[4] = 0x01;
-    memcpy(pkt + 6, &mask, sizeof(mask));
-    pkt[8]  = pad.lx;
-    pkt[9]  = pad.ly;
-    pkt[10] = pad.rx;
-    pkt[11] = pad.ry;
-    pkt[12] = l2;
-    pkt[13] = r2;
-    out_len = 24;
+if (pad.buttons & SCE_CTRL_RIGHT)     mask |= (1 << 11);
+uint8_t l2 = 0, r2 = 0;
+if (rear_touch) {
+SceTouchData touch;
+memset(&touch, 0, sizeof(touch));
+if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &touch, 1) > 0) {
+for (int i = 0; i < touch.reportNum; i++) {
+if (touch.report[i].x < 960) l2 = 255;
+else r2 = 255;
 }
-
+}
+}
+memset(pkt, 0, 24);
+pkt[0] = 'V'; pkt[1] = 'I'; pkt[2] = 'T'; pkt[3] = 'A';
+pkt[4] = 0x01;
+memcpy(pkt + 6, &mask, sizeof(mask));
+pkt[8]  = pad.lx;
+pkt[9]  = pad.ly;
+pkt[10] = pad.rx;
+pkt[11] = pad.ry;
+pkt[12] = l2;
+pkt[13] = r2;
+out_len = 24;
+}
 static void render_stream_telemetry_overlay(uint32_t tick, bool connected_remote) {
     MutexLock lk(g_frame_mtx);
     for (int y = 0; y < STREAM_H; y++) {
@@ -340,10 +338,13 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    const std::string gfn_sa_url   = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net/v2/session";
-    const std::string gfn_prod_url = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net/v2/session";
-    std::string active_base_url    = gfn_sa_url;
-    std::string poll_base_url      = "";
+    const std::string gfn_sa_host   = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net";
+    const std::string gfn_prod_host = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
+    const std::string gfn_sa_url    = gfn_sa_host + "/v2/session";
+    const std::string gfn_prod_url  = gfn_prod_host + "/v2/session";
+    std::string active_host         = gfn_sa_host;
+    std::string active_base_url     = gfn_sa_url;
+    std::string poll_base_url       = "";
 
     if (g_cur_provider == "GeForce NOW") {
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
@@ -361,19 +362,19 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             std::string prod_res = http_json_call(gfn_prod_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
             if (!prod_res.empty() && (prod_res.find("sessionId") != std::string::npos || res.find("CURL_ERR") != std::string::npos)) {
                 res = prod_res;
+                active_host = gfn_prod_host;
                 active_base_url = gfn_prod_url;
             }
         }
 
         g_session_id         = json_get_str(res, "sessionId");
-        std::string ctrl_ip  = json_get_str(res, "ip");
         std::string res_path = json_get_str(res, "resourcePath");
         g_server_port        = json_get_int(res, "port", 47998);
         int q_pos            = json_get_int(res, "queuePosition", 0);
 
         poll_base_url = active_base_url + "/" + g_session_id;
-        if (!ctrl_ip.empty() && !res_path.empty()) {
-            poll_base_url = "https://" + ctrl_ip + res_path;
+        if (!res_path.empty() && res_path[0] == '/') {
+            poll_base_url = active_host + res_path;
         }
 
         if (g_session_id.empty()) {
@@ -404,84 +405,88 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 int step_num         = json_get_int(poll_res, "seatSetupStep", 0);
                 std::string err_desc = json_get_str(poll_res, "statusDescription");
 
-                // Atualiza o ip de controle caso a ABYA redirecione durante a fila
-                std::string next_ctrl_ip = json_get_str(poll_res, "ip");
-                std::string next_path    = json_get_str(poll_res, "resourcePath");
-                if (!next_ctrl_ip.empty() && !next_path.empty()) {
-                    poll_base_url = "https://" + next_ctrl_ip + next_path;
+                std::string next_path = json_get_str(poll_res, "resourcePath");
+                if (!next_path.empty() && next_path[0] == '/') {
+                    poll_base_url = active_host + next_path;
                 }
 
-                // Procura IP real da maquina RTX dentro de connectionInfo
                 std::string conn_ip = "";
                 size_t ci_pos = poll_res.find("\"connectionInfo\"");
                 if (ci_pos != std::string::npos) {
                     std::string ci_sub = poll_res.substr(ci_pos);
-conn_ip = json_get_str(ci_sub, "ip");
-if (conn_ip.empty()) conn_ip = json_get_str(ci_sub, "serverIp");
-int c_port = json_get_int(ci_sub, "port", 0);
-if (c_port > 0) g_server_port = c_port;
-}
-if (!conn_ip.empty() && conn_ip != "0.0.0.0") {
-g_server_ip = conn_ip;
-}
-if (!err_desc.empty() && err_desc != "SUCCESS") {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_ERROR;
-g_stats.status_text = "ABYA ERRO: " + err_desc.substr(0, 52);
-break;
-}
-bool is_ready = (!g_server_ip.empty() || status_code == 2 || status_code == 3);
-if (is_ready) {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_STREAMING;
-g_stats.status_text = "RTX ABYA PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
-break;
-} else {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_IN_QUEUE;
-g_stats.queue_position = queue_pos;
-g_stats.status_text = "Fila ABYA (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
-}
-sceKernelDelayThread(2000 * 1000);
-}
-}
-} else {
-std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
-std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
-std::string xcloud_url = std::string("https://") + "xboxlive.com";
-std::string res = http_json_call(xcloud_url, "POST", body, auth);
-g_session_id = json_get_str(res, "sessionPath");
-MutexLock lk(g_stats_mtx);
-if (g_session_id.empty() && g_cur_gfn_token.empty()) {
-g_stats.state = CLOUD_STATE_ERROR;
-g_stats.status_text = "Insira seu Token xCloud/GFN na aba CONTA EPIC.";
-} else {
-g_stats.state = CLOUD_STATE_STREAMING;
-g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
-}
-}
-g_udp_sock = sceNetSocket("CloudMediaUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
-int nonblock = 1;
-if (g_udp_sock >= 0) {
-sceNetSetsockopt(g_udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
-}
-SceNetSockaddrIn remote_addr;
-memset(&remote_addr, 0, sizeof(remote_addr));
-remote_addr.sin_len = sizeof(remote_addr);
-remote_addr.sin_family = SCE_NET_AF_INET;
-remote_addr.sin_port = sceNetHtons(g_server_port > 0 ? g_server_port : 47998);
-if (!g_server_ip.empty()) {
-sceNetInetPton(SCE_NET_AF_INET, g_server_ip.c_str(), &remote_addr.sin_addr);
-}
-uint8_t rx_buf[2048];
-uint8_t input_pkt[32];
-uint32_t tick = 0;
-while (g_worker_running) {
-tick++;
-bool has_remote = (!g_server_ip.empty() && g_udp_sock >= 0);
-if (has_remote) {
-size_t pkt_len = 0;
-build_vita_input_packet(input_pkt, pkt_len);
+                    conn_ip = json_get_str(ci_sub, "ip");
+                    if (conn_ip.empty()) conn_ip = json_get_str(ci_sub, "serverIp");
+                    int c_port = json_get_int(ci_sub, "port", 0);
+                    if (c_port > 0) g_server_port = c_port;
+                }
+
+                if (!conn_ip.empty() && conn_ip != "0.0.0.0") {
+                    g_server_ip = conn_ip;
+                }
+
+                if (!err_desc.empty() && err_desc != "SUCCESS") {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_ERROR;
+                    g_stats.status_text = "ABYA ERRO: " + err_desc.substr(0, 52);
+                    break;
+                }
+
+                bool is_ready = (!g_server_ip.empty() || status_code == 2 || status_code == 3);
+                if (is_ready) {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_STREAMING;
+                    g_stats.status_text = "RTX ABYA PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
+                    break;
+                } else {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_IN_QUEUE;
+                    g_stats.queue_position = queue_pos;
+                    g_stats.status_text = "Fila ABYA (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
+                }
+                sceKernelDelayThread(2000 * 1000);
+            }
+        }
+    } else {
+        std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
+        std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
+        std::string xcloud_url = std::string("https://") + "xboxlive.com";
+        std::string res = http_json_call(xcloud_url, "POST", body, auth);
+        g_session_id = json_get_str(res, "sessionPath");
+
+        MutexLock lk(g_stats_mtx);
+        if (g_session_id.empty() && g_cur_gfn_token.empty()) {
+            g_stats.state = CLOUD_STATE_ERROR;
+            g_stats.status_text = "Insira seu Token xCloud/GFN na aba CONTA EPIC.";
+        } else {
+            g_stats.state = CLOUD_STATE_STREAMING;
+            g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
+        }
+    }
+
+    g_udp_sock = sceNetSocket("CloudMediaUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
+    int nonblock = 1;
+    if (g_udp_sock >= 0) {
+        sceNetSetsockopt(g_udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
+    }
+
+    SceNetSockaddrIn remote_addr;
+    memset(&remote_addr, 0, sizeof(remote_addr));
+    remote_addr.sin_len = sizeof(remote_addr);
+    remote_addr.sin_family = SCE_NET_AF_INET;
+    remote_addr.sin_port = sceNetHtons(g_server_port > 0 ? g_server_port : 47998);
+    if (!g_server_ip.empty()) {
+        sceNetInetPton(SCE_NET_AF_INET, g_server_ip.c_str(), &remote_addr.sin_addr);
+    }
+
+    uint8_t rx_buf[2048];
+    uint8_t input_pkt[32];
+    uint32_t tick = 0;
+    while (g_worker_running) {
+        tick++;
+        bool has_remote = (!g_server_ip.empty() && g_udp_sock >= 0);
+        if (has_remote) {
+            size_t pkt_len = 0;
+            build_vita_input_packet(input_pkt, pkt_len);
 sceNetSendto(g_udp_sock, input_pkt, pkt_len, 0, (SceNetSockaddr*)&remote_addr, sizeof(remote_addr));
 SceNetSockaddrIn from_addr;
 unsigned int from_len = sizeof(from_addr);
