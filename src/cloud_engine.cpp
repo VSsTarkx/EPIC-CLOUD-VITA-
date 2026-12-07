@@ -367,15 +367,31 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             }
         }
 
+                SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+        if (post_fd >= 0) {
+            sceIoWrite(post_fd, res.c_str(), res.size());
+            sceIoClose(post_fd);
+        }
+
         g_session_id         = json_get_str(res, "sessionId");
         std::string res_path = json_get_str(res, "resourcePath");
+        std::string srv_ip   = json_get_str(res, "serverIp");
+        std::string sig_url  = json_get_str(res, "signalingUrl");
         g_server_port        = json_get_int(res, "port", 47998);
         int q_pos            = json_get_int(res, "queuePosition", 0);
 
-        poll_base_url = active_base_url + "/" + g_session_id;
-        if (!res_path.empty() && res_path[0] == '/') {
+        if (!sig_url.empty() && sig_url.find("http") == 0) {
+            poll_base_url = sig_url;
+        } else if (!srv_ip.empty() && !res_path.empty()) {
+            poll_base_url = std::string("https://") + srv_ip + res_path;
+        } else if (!res_path.empty() && res_path.find("http") == 0) {
+            poll_base_url = res_path;
+        } else if (!res_path.empty() && res_path[0] == '/') {
             poll_base_url = active_host + res_path;
+        } else {
+            poll_base_url = active_base_url + "/" + g_session_id;
         }
+
 
         if (g_session_id.empty()) {
             MutexLock lk(g_stats_mtx);
