@@ -21,9 +21,11 @@ add_executable(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME}
   imgui
   opus
+  curl
   mbedtls
   mbedx509
   mbedcrypto
+  z
   SceHttp_stub
   SceSsl_stub
   vitaGL
