@@ -36,7 +36,7 @@ struct MutexLock {
 };
 
 static std::mutex g_stats_mtx;
-static CloudStats g_stats = {CLOUD_STATE_IDLE, 0, 0, 0, 10000, 0, "Aguardando sessao..."};
+static CloudStats g_stats = {CLOUD_STATE_IDLE, 0, 0, 0, 10000, 0, 0, "Aguardando sessao..."};
 
 static std::atomic<bool> g_worker_running(false);
 static SceUID g_worker_thid = -1;
@@ -71,8 +71,8 @@ static std::string vita_resolve_host_ip(const std::string& host) {
     if (rid < 0) return "";
     SceNetInAddr addr;
     memset(&addr, 0, sizeof(addr));
-    int ret = sceNetResolverStartNtoa(rid, host.c_str(), &addr, 5 * 1000 * 1000, 3);
-    sceNetResolverDelete(rid);
+        int ret = sceNetResolverStartNtoa(rid, host.c_str(), &addr, 5 * 1000 * 1000, 3, 0);
+    sceNetResolverDestroy(rid);
     if (ret < 0) return "";
     char ip_str[32];
     sceNetInetNtop(SCE_NET_AF_INET, &addr, ip_str, sizeof(ip_str));
