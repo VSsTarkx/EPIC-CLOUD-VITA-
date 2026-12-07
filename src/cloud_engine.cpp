@@ -169,29 +169,34 @@ void cloud_engine_shutdown() {
     }
 }
 
+static std::string g_gfn_token_endpoint = "https://nvidia.com";
+
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = true;
     out_login.verification_url = "https://nvidia.com";
-    out_login.status_text = "Conectando ao servidor de pareamento GeForce NOW (ABYA/BR)...";
+    out_login.status_text = "Descobrindo servidor de pareamento GeForce NOW (ABYA)...";
 
-    std::string body = "client_id=q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U&scope=openid%20consent%20email%20tk_client%20age&prompt=login";
+    std::string device_ep = "https://nvidia.com";
+    std::string disco = http_json_call("https://nvidia.com", "GET", "", "");
+    if (disco.empty()) {
+        disco = http_json_call("https://nvidia.com", "GET", "", "");
+    }
+
+    if (!disco.empty()) {
+        std::string found_dev = json_get_str(disco, "device_authorization_endpoint");
+        std::string found_tok = json_get_str(disco, "token_endpoint");
+        if (!found_dev.empty()) device_ep = found_dev;
+        if (!found_tok.empty()) g_gfn_token_endpoint = found_tok;
+    }
+
+    std::string body = "client_id=q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U&scope=openid%20consent%20email%20tk_client%20age";
     std::string res = http_json_call(
-        "https://nvidia.com",
+        device_ep,
         "POST",
         body,
         "",
         "application/x-www-form-urlencoded"
     );
-
-    if (res.empty()) {
-        res = http_json_call(
-            "https://nvidia.com",
-            "POST",
-            body,
-            "",
-            "application/x-www-form-urlencoded"
-        );
-    }
 
     std::string ucode = json_get_str(res, "user_code");
     std::string dcode = json_get_str(res, "device_code");
@@ -203,14 +208,14 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
         out_login.device_code = dcode;
         if (!vcomp.empty()) out_login.verification_url = vcomp;
         else if (!vurl.empty()) out_login.verification_url = vurl + "?user_code=" + ucode;
-        out_login.status_text = "Escaneie o QR ou acesse nv-link e digite: " + ucode;
+        out_login.status_text = "Escaneie o QR ou acesse nv-link e confirme: " + ucode;
         return true;
     }
 
-    out_login.user_code = "SEM-RESP";
+    out_login.user_code = "ERRO-API";
     out_login.device_code = "";
     out_login.verification_url = "https://nvidia.com";
-    out_login.status_text = res.empty() ? "Erro SSL/HTTP no Vita. Use a Opcao 4 (Token Manual)." : ("Resposta API: " + res.substr(0, 60));
+    out_login.status_text = res.empty() ? "Falha SSL/Rede no Vita ao contactar NVIDIA." : ("API: " + res.substr(0, 70));
     return false;
 }
 
@@ -220,29 +225,19 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
     std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code +
                        "&client_id=q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
     std::string res = http_json_call(
-        "https://nvidia.com",
+        g_gfn_token_endpoint,
         "POST",
         body,
         "",
         "application/x-www-form-urlencoded"
     );
 
-    if (res.empty()) {
-        res = http_json_call(
-            "https://nvidia.com",
-            "POST",
-            body,
-            "",
-            "application/x-www-form-urlencoded"
-        );
-    }
-
     std::string token = json_get_str(res, "id_token");
     if (token.empty()) token = json_get_str(res, "access_token");
 
     if (!token.empty()) {
         out_access_token = token;
-        out_user_name = "GeForce NOW Connected";
+        out_user_name = "GeForce NOW (ABYA)";
         login.active = false;
         login.status_text = "Conta GeForce NOW vinculada com sucesso!";
         return true;
