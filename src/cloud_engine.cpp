@@ -172,9 +172,9 @@ void cloud_engine_shutdown() {
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = true;
     out_login.verification_url = "https://nvidia.com";
-    out_login.status_text = "Solicitando codigo de pareamento NVIDIA GeForce NOW...";
+    out_login.status_text = "Conectando ao servidor de pareamento GeForce NOW (ABYA/BR)...";
 
-    std::string body = "client_id=q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U&scope=openid%20consent%20email%20tk_client%20age";
+    std::string body = "client_id=q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U&scope=openid%20consent%20email%20tk_client%20age&prompt=login";
     std::string res = http_json_call(
         "https://nvidia.com",
         "POST",
@@ -182,6 +182,16 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
         "",
         "application/x-www-form-urlencoded"
     );
+
+    if (res.empty()) {
+        res = http_json_call(
+            "https://nvidia.com",
+            "POST",
+            body,
+            "",
+            "application/x-www-form-urlencoded"
+        );
+    }
 
     std::string ucode = json_get_str(res, "user_code");
     std::string dcode = json_get_str(res, "device_code");
@@ -193,14 +203,14 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
         out_login.device_code = dcode;
         if (!vcomp.empty()) out_login.verification_url = vcomp;
         else if (!vurl.empty()) out_login.verification_url = vurl + "?user_code=" + ucode;
-        out_login.status_text = "Escaneie o QR ou digite o codigo: " + ucode;
+        out_login.status_text = "Escaneie o QR ou acesse nv-link e digite: " + ucode;
         return true;
     }
 
-    out_login.user_code = "ERRO-API";
+    out_login.user_code = "SEM-RESP";
     out_login.device_code = "";
     out_login.verification_url = "https://nvidia.com";
-    out_login.status_text = "Falha ao gerar codigo NVIDIA. Tente a opcao 4 (Token Manual).";
+    out_login.status_text = res.empty() ? "Erro SSL/HTTP no Vita. Use a Opcao 4 (Token Manual)." : ("Resposta API: " + res.substr(0, 60));
     return false;
 }
 
@@ -216,6 +226,16 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
         "",
         "application/x-www-form-urlencoded"
     );
+
+    if (res.empty()) {
+        res = http_json_call(
+            "https://nvidia.com",
+            "POST",
+            body,
+            "",
+            "application/x-www-form-urlencoded"
+        );
+    }
 
     std::string token = json_get_str(res, "id_token");
     if (token.empty()) token = json_get_str(res, "access_token");
