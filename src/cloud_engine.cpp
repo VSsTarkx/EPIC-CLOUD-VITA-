@@ -396,6 +396,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 sceKernelDelayThread(2000 * 1000);
 
 }
+}
 } else {
 std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
 std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
