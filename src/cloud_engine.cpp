@@ -91,6 +91,7 @@ static std::string http_json_call(const std::string& url,
     }
 
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0 Safari/537.36");
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
@@ -300,7 +301,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    const std::string gfn_base_url = std::string("https://") + "abya.cloudmatchbeta.nvidiagrid.net/v2/session";
+    const std::string gfn_base_url = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net/v2/session";
     const std::string gfn_session_endpoint = gfn_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR";
 
     if (g_cur_provider == "GeForce NOW") {
