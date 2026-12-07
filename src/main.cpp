@@ -385,11 +385,12 @@ g_qr_matrix[y * sz + x] = qr.getModule(x, y) ? 1 : 0;
 }
 }
 }
+```cpp
 static void sync_epic_library_direct() {
     if (strlen(g_cfg.epic_token) == 0) return;
     std::string auth = std::string("bearer ") + g_cfg.epic_token;
     std::string res = vita_https_request(
-        "https://epicgames.com",
+        "https://library-service.live.use1a.on.epicgames.com/library/api/public/items?includeMetadata=true",
         "GET",
         auth,
         "",
@@ -407,7 +408,7 @@ static int epic_auth_worker(SceSize args, void* argp) {
 
     std::string body = "grant_type=authorization_code&code=" + code;
     std::string res = vita_https_request(
-        "https://epicgames.com",
+        "https://account-public-service-prod.ol.epicgames.com/account/api/oauth/token",
         "POST",
         "basic MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjY2M3Mzc3NDUwMzlkZmZlNTNkOTRmYzc2Y2Y=",
         "application/x-www-form-urlencoded",
@@ -502,6 +503,9 @@ static int local_pair_http_thread(SceSize args, void* argp) {
         int n = sceNetRecv(cli, buf, sizeof(buf) - 1, 0);
         if (n > 0) {
             std::string req(buf, n);
+            const std::string L(1, 60);
+            const std::string R(1, 62);
+
             if (req.find("POST /save") == 0) {
                 size_t body_pos = req.find("\r\n\r\n");
                 std::string body = (body_pos != std::string::npos) ? req.substr(body_pos + 4) : "";
@@ -523,26 +527,26 @@ static int local_pair_http_thread(SceSize args, void* argp) {
                 }
 
                 std::string ok_html =
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
-                    "\x3chtml\x3e\x3cbody style='background:#0b1018;color:#2ecc71;font-family:sans-serif;text-align:center;padding:40px;'\x3e"
-                    "\x3ch2\x3ePS Vita Conectado!\x3c/h2\x3e"
-                    "\x3cp style='color:#fff;'\x3eOs dados foram enviados para o seu PS Vita com sucesso. Pode voltar ao console e abrir o jogo!\x3c/p\x3e"
-                    "\x3c/body\x3e\x3c/html\x3e";
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n" +
+                    L + "html" + R + L + "body style='background:#0b1018;color:#2ecc71;font-family:sans-serif;text-align:center;padding:40px;'" + R +
+                    L + "h2" + R + "PS Vita Conectado!" + L + "/h2" + R +
+                    L + "p style='color:#fff;'" + R + "Dados enviados para o PS Vita! Ja pode voltar ao console." + L + "/p" + R +
+                    L + "/body" + R + L + "/html" + R;
                 sceNetSend(cli, ok_html.c_str(), ok_html.size(), 0);
             } else {
                 std::string page =
-                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
-                    "\x3chtml\x3e\x3chead\x3e\x3cmeta name='viewport' content='width=device-width,initial-scale=1'\x3e\x3c/head\x3e"
-                    "\x3cbody style='background:#0b1018;color:#fff;font-family:sans-serif;padding:20px;max-width:480px;margin:auto;'\x3e"
-                    "\x3ch2 style='color:#2ecc71;'\x3ePareamento Rapido - PS Vita\x3c/h2\x3e"
-                    "\x3cp style='color:#b8c7d9;font-size:14px;'\x3eEnvie o acesso direto para o PS Vita sem precisar digitar no console:\x3c/p\x3e"
-                    "\x3cform method='POST' action='/save'\x3e"
-                    "\x3clabel style='color:#2ecc71;font-weight:bold;'\x3eToken GeForce NOW / ABYA:\x3c/label\x3e\x3cbr\x3e"
-                    "\x3ctextarea name='gfn_token' rows='4' style='width:100%;margin-top:6px;padding:10px;border-radius:6px;border:none;font-size:14px;' placeholder='Cole aqui o token do https://geforcenow.com...'\x3e\x3c/textarea\x3e\x3cbr\x3e\x3cbr\x3e"
-                    "\x3clabel style='color:#3498db;font-weight:bold;'\x3eAuth Code Epic Games (Opcional - 32 digitos):\x3c/label\x3e\x3cbr\x3e"
-                    "\x3cinput type='text' name='epic_code' style='width:100%;margin-top:6px;padding:10px;border-radius:6px;border:none;font-size:14px;' placeholder='authorizationCode da Epic...'/\x3e\x3cbr\x3e\x3cbr\x3e"
-                    "\x3cbutton type='submit' style='width:100%;padding:15px;background:#2ecc71;color:#000;font-weight:bold;font-size:16px;border:none;border-radius:8px;'\x3eENVIAR PARA O PS VITA\x3c/button\x3e"
-                    "\x3c/form\x3e\x3c/body\x3e\x3c/html\x3e";
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n" +
+                    L + "html" + R + L + "head" + R + L + "meta name='viewport' content='width=device-width,initial-scale=1'" + R + L + "/head" + R +
+                    L + "body style='background:#0b1018;color:#fff;font-family:sans-serif;padding:20px;max-width:480px;margin:auto;'" + R +
+                    L + "h2 style='color:#2ecc71;'" + R + "Pareamento Rapido - PS Vita" + L + "/h2" + R +
+                    L + "p style='color:#b8c7d9;font-size:14px;'" + R + "Envie o acesso direto para o PS Vita pelo Wi-Fi:" + L + "/p" + R +
+                    L + "form method='POST' action='/save'" + R +
+                    L + "label style='color:#2ecc71;font-weight:bold;'" + R + "Token GeForce NOW / ABYA:" + L + "/label" + R + L + "br" + R +
+                    L + "textarea name='gfn_token' rows='4' style='width:100%;margin-top:6px;padding:10px;border-radius:6px;border:none;font-size:14px;' placeholder='Cole aqui o token do play.geforcenow.com...'" + R + L + "/textarea" + R + L + "br" + R + L + "br" + R +
+                    L + "label style='color:#3498db;font-weight:bold;'" + R + "Auth Code Epic Games (Opcional - 32 digitos):" + L + "/label" + R + L + "br" + R +
+                    L + "input type='text' name='epic_code' style='width:100%;margin-top:6px;padding:10px;border-radius:6px;border:none;font-size:14px;' placeholder='authorizationCode da Epic...'/" + R + L + "br" + R + L + "br" + R +
+                    L + "button type='submit' style='width:100%;padding:15px;background:#2ecc71;color:#000;font-weight:bold;font-size:16px;border:none;border-radius:8px;'" + R + "ENVIAR PARA O PS VITA" + L + "/button" + R +
+                    L + "/form" + R + L + "/body" + R + L + "/html" + R;
                 sceNetSend(cli, page.c_str(), page.size(), 0);
             }
         }
@@ -603,12 +607,12 @@ static void commit_virtual_keyboard() {
         g_status_msg = g_search_query.empty() ? "Filtro de busca limpo." : ("Buscando por: " + g_search_query);
     } else if (g_vkb_target == 2) {
         if (!g_vkb_buffer.empty()) {
-            start_epic_auth_async(g_vkb_buffer);
-        }
-    } else if (g_vkb_target == 3) {
-        snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", g_vkb_buffer.c_str());
-        snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", g_vkb_buffer.empty() ? "" : "Cloud Token Ativo");
-        save_config();
+start_epic_auth_async(g_vkb_buffer);
+}
+} else if (g_vkb_target == 3) {
+snprintf(g_cfg.gfn_token, sizeof(g_cfg.gfn_token), "%s", g_vkb_buffer.c_str());
+snprintf(g_cfg.gfn_user, sizeof(g_cfg.gfn_user), "%s", g_vkb_buffer.empty() ? "" : "Cloud Token Ativo");
+save_config();
 g_status_msg = "Token Cloud salvo! Agora voce pode abrir os jogos direto!";
 }
 g_vkb_active = false;
@@ -798,7 +802,8 @@ draw_qr_code(654, 128, 240.0f);
 gl_draw_text(640, 388, 1.5f, {46, 204, 113, 255}, g_qr_url_hint);
 gl_draw_text(640, 414, 1.5f, {170, 190, 215, 255}, "SESSAO: " + g_qr_label);
 if (g_gfn_login.active && !g_gfn_login.user_code.empty()) {
-gl_draw_text(640, 446, 1.9f, {46, 204, 113, 255}, "IP VITA: " + g_gfn_login.user_code);
+gl_draw
+_text(640, 446, 1.9f, {46, 204, 113, 255}, "IP VITA: " + g_gfn_login.user_code);
 gl_draw_text(640, 470, 1.3f, {200, 220, 240, 255}, "ENVIE PELO CELULAR NO MESMO WI-FI...");
 }
 } else if (g_tab == TAB_SETTINGS) {
