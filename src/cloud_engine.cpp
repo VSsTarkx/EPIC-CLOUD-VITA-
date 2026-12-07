@@ -36,7 +36,7 @@ struct MutexLock {
 };
 
 static std::mutex g_stats_mtx;
-static CloudStats g_stats = {CLOUD_STATE_IDLE, 0, 0, 0, 10000, 0, 0, "Aguardando sessao..."};
+static CloudStats g_stats = {};
 
 static std::atomic<bool> g_worker_running(false);
 static SceUID g_worker_thid = -1;
