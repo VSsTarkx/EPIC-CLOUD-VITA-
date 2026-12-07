@@ -369,24 +369,32 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             while (g_worker_running) {
                 std::string poll_url = active_base_url + "/" + g_session_id;
                 std::string poll_res = http_json_call(poll_url, "GET", "", auth);
-                int status_code = json_get_int(poll_res, "status", 2);
-                int queue_pos   = json_get_int(poll_res, "queuePosition", q_pos);
-                std::string ip  = json_get_str(poll_res, "serverIp");
+                                std::string st_str   = json_get_str(poll_res, "status");
+                std::string step_str = json_get_str(poll_res, "seatSetupStep");
+                int status_code      = json_get_int(poll_res, "status", 0);
+                int queue_pos        = json_get_int(poll_res, "queuePosition", q_pos);
+                std::string ip       = json_get_str(poll_res, "serverIp");
+                std::string sig_url  = json_get_str(poll_res, "signalingUrl");
                 if (!ip.empty()) g_server_ip = ip;
 
-                if (status_code == 2 || status_code == 3) {
+                bool is_ready = (status_code == 2 || status_code == 3 ||
+                                 st_str == "STREAMING" || st_str == "READY" ||
+                                 step_str == "SEAT_SETUP_COMPLETE" || !g_server_ip.empty() || !sig_url.empty());
+
+                if (is_ready) {
                     MutexLock lk(g_stats_mtx);
                     g_stats.state = CLOUD_STATE_STREAMING;
-                    g_stats.status_text = "Conectado ao servidor RTX ABYA! Stream 720p60 ativo.";
+                    g_stats.status_text = "RTX ABYA PRONTA! IP: " + (g_server_ip.empty() ? sig_url.substr(0, 28) : g_server_ip);
                     break;
                 } else {
                     MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_IN_QUEUE;
-g_stats.queue_position = queue_pos;
-g_stats.status_text = "Na fila ABYA GeForce NOW (Posicao: " + std::to_string(queue_pos) + ")...";
-}
-sceKernelDelayThread(2000 * 1000);
-}
+                    g_stats.state = CLOUD_STATE_IN_QUEUE;
+                    g_stats.queue_position = queue_pos;
+                    std::string dbg = !st_str.empty() ? st_str : (!step_str.empty() ? step_str : poll_res.substr(0, 35));
+                    g_stats.status_text = "Fila ABYA (Pos: " + std::to_string(queue_pos) + ") [" + dbg + "]";
+                }
+                sceKernelDelayThread(2000 * 1000);
+
 }
 } else {
 std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
