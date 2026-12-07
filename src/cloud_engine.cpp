@@ -37,7 +37,7 @@ static SceUID g_stats_mtx = -1;
 static SceUID g_frame_mtx = -1;
 static SceUID g_input_mtx = -1;
 
-static CloudStats g_stats = {CLOUD_STATE_IDLE, 0, 0, 0, 10000, 0, 0, "Aguardando sessao..."};
+static CloudStats g_stats = {};
 static std::atomic<bool> g_worker_running(false);
 static SceUID g_worker_thid = -1;
 
@@ -72,7 +72,7 @@ static std::string vita_resolve_host_ip(const std::string& host) {
     if (rid < 0) return "";
     SceNetInAddr addr;
     memset(&addr, 0, sizeof(addr));
-       int ret = sceNetResolverStartNtoa(rid, host.c_str(), &addr, 5 * 1000 * 1000, 3, 0);
+    int ret = sceNetResolverStartNtoa(rid, host.c_str(), &addr, 5 * 1000 * 1000, 3, 0);
     sceNetResolverDestroy(rid);
     if (ret < 0) return "";
     char ip_str[32];
@@ -157,6 +157,7 @@ static std::string http_json_call(const std::string& url,
     }
     return response;
 }
+
 static std::string json_get_str(const std::string& json, const std::string& key) {
     std::string pat = "\"" + key + "\"";
     size_t pos = json.find(pat);
@@ -186,6 +187,10 @@ bool cloud_engine_init() {
     g_stats_mtx = sceKernelCreateMutex("CloudStatsMtx", 0, 0, nullptr);
     g_frame_mtx = sceKernelCreateMutex("CloudFrameMtx", 0, 0, nullptr);
     g_input_mtx = sceKernelCreateMutex("CloudInputMtx", 0, 0, nullptr);
+
+    g_stats.state = CLOUD_STATE_IDLE;
+    g_stats.bitrate_kbps = 10000;
+    g_stats.status_text = "Aguardando sessao...";
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
@@ -376,8 +381,8 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                     break;
                 } else {
                     MutexLock lk(g_stats_mtx);
-                    g_stats.state = CLOUD_STATE_IN_QUEUE;
-                    g_stats.queue_position = queue_pos;
+g_stats.state = CLOUD_STATE_IN_QUEUE;
+g_stats.queue_position = queue_pos;
 g_stats.status_text = "Na fila ABYA GeForce NOW (Posicao: " + std::to_string(queue_pos) + ")...";
 }
 sceKernelDelayThread(2000 * 1000);
