@@ -801,8 +801,9 @@ gl_draw_text(644, 92, 1.8f, {255, 255, 255, 255}, "ESCANEIE COM O CELULAR");
 draw_qr_code(654, 128, 240.0f);
 gl_draw_text(640, 388, 1.5f, {46, 204, 113, 255}, g_qr_url_hint);
 gl_draw_text(640, 414, 1.5f, {170, 190, 215, 255}, "SESSAO: " + g_qr_label);
-gl_draw_text(640, 446, 1.9f, {46, 204, 113, 255}, "IP VITA: " + g_gfn_login.user_code);
-gl_draw_text(640, 470, 1.3f, {200, 220, 240, 255}, "ENVIE PELO CELULAR NO MESMO WI-FI...");
+if (g_gfn_login.active && !g_gfn_login.user_code.empty()) {
+    gl_draw_text(640, 446, 1.9f, {46, 204, 113, 255}, "IP VITA: " + g_gfn_login.user_code);
+    gl_draw_text(640, 470, 1.3f, {200, 220, 240, 255}, "ENVIE PELO CELULAR NO MESMO WI-FI...");
 }
 } else if (g_tab == TAB_SETTINGS) {
 gl_fill_rect(24, 72, 912, 422, {18, 26, 41, 255});
