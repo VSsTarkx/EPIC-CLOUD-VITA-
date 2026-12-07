@@ -275,7 +275,6 @@ row[x] = accent;
 }
 g_frame_dirty = true;
 }
-}
 
 static int cloud_worker_thread(SceSize args, void* argp) {
     (void)args;
