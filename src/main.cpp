@@ -113,8 +113,9 @@ static const char* VKB_ROWS_UPPER[4] = {
     "QWERTYUIOP{}",
     "ASDFGHJKL:\">",
     "ZXCVBNM<?~?="
-void open_virtual_keyboard(int target, const std::string& title, const std::string& initial_text);
 };
+
+void open_virtual_keyboard(int target, const std::string& title, const std::string& initial_text);
 
 static const uint8_t FONT5X7[][5] = {
     {0x00,0x00,0x00,0x00,0x00}, // ' ' (32)
