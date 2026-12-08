@@ -47,6 +47,7 @@ static std::vector<uint8_t> g_frame_rgba;
 static bool g_frame_dirty = false;
 
 static std::string g_cur_provider;
+static std::string g_cur_server_host;
 static std::string g_cur_app_name;
 static std::string g_cur_title;
 static std::string g_cur_epic_token;
@@ -409,7 +410,12 @@ static std::string resolve_gfn_app_id(const std::string& app_name) {
     if (app_name == "Cyberpunk2077")  return "100167411";
     if (app_name == "Witcher3")       return "100018111";
     if (app_name == "DyingLight2")    return "100811111";
-    return app_name;
+
+    bool all_digits = !app_name.empty();
+    for (char c : app_name) {
+        if (c < '0' || c > '9') { all_digits = false; break; }
+    }
+    return all_digits ? app_name : "100083111";
 }
 
 static int cloud_worker_thread(SceSize args, void* argp) {
@@ -427,14 +433,14 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     h_prod += "od.cloudmatch";
     h_prod += "beta.nvidiagrid.net";
 
-    std::string active_host     = "https://" + h_prod;
+    std::string active_host     = !g_cur_server_host.empty() ? ("https://" + g_cur_server_host) : ("https://" + h_prod);
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url   = "";
 
     if (g_cur_provider == "GeForce NOW") {
         std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
 
-        if (!auth.empty()) {
+        if (!auth.empty() && g_cur_server_host.empty()) {
             std::string info_res = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
             SceUID info_fd = sceIoOpen("ux0:data/EpicVitaCloud/server_info.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
             if (info_fd >= 0) {
@@ -455,33 +461,25 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         std::string payload = std::string(R"({"sessionRequestData":{"appId":)") + gfn_app_id +
             R"(,"internalTitle":")" + g_cur_title +
             R"(","availableSupportedControllers":[1],"networkTestSessionId":"vita-cloud-01","parentSessionId":null,"clientIdentification":"GFN-PC","deviceHashId":"psvita-epic-cloud-001","clientVersion":"30.0","sdkVersion":"1.0","streamerVersion":1,"clientPlatformName":"windows","clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"useOps":true,"audioMode":2,"metaData":[{"key":"SubSessionId","value":"gfn-)" +
-            g_cur_app_name +
+            gfn_app_id +
             R"("}],"sdrSettings":null,"surroundAudioInfo":null,"remoteControllersBitmap":1,"clientTimezoneOffset":-10800,"enhancedStreamMode":1,"appLaunchMode":1,"secureRTSPSupported":false,"partnerCustomData":null}})";
 
         std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 
-        if (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0) {
-            std::string h_abya = "ab";
-            h_abya += "ya.cloudmatch";
-            h_abya += "beta.nvidiagrid.net";
-
-            std::string abya_host = "https://" + h_abya;
-            std::string abya_res = http_json_call(abya_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
-            if (abya_res.find("sessionId") != std::string::npos && json_get_int(abya_res, "errorCode", 0) == 0) {
-                res = abya_res;
-                active_host = abya_host;
-                active_base_url = abya_host + "/v2/session";
-            } else {
-                std::string h_sa = "sa-so";
-                h_sa += "uth-1.cloudmatch";
-                h_sa += "beta.nvidiagrid.net";
-
-                std::string sa_host = "https://" + h_sa;
-                std::string sa_res = http_json_call(sa_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
-                if (sa_res.find("sessionId") != std::string::npos && json_get_int(sa_res, "errorCode", 0) == 0) {
-                    res = sa_res;
-                    active_host = sa_host;
-                    active_base_url = sa_host + "/v2/session";
+        if (g_cur_server_host.empty() && (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0)) {
+            const char* fallback_hosts[3] = {
+                "abya.cloudmatchbeta.nvidiagrid.net",
+                "sa-south-1.cloudmatchbeta.nvidiagrid.net",
+                "us-florida.cloudmatchbeta.nvidiagrid.net"
+            };
+            for (int i = 0; i < 3; i++) {
+                std::string try_host = std::string("https://") + fallback_hosts[i];
+                std::string try_res = http_json_call(try_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+                if (try_res.find("sessionId") != std::string::npos && json_get_int(try_res, "errorCode", 0) == 0) {
+                    res = try_res;
+                    active_host = try_host;
+                    active_base_url = try_host + "/v2/session";
+                    break;
                 }
             }
         }
@@ -541,11 +539,11 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 std::string err_desc = json_get_str(poll_res, "statusDescription");
 
                 std::string next_path = json_get_str(poll_res, "resourcePath");
-if (!next_path.empty() && next_path[0] == '/') {
-poll_base_url = active_host + next_path;
+                if (!next_path.empty() && next_path[0] == '/') {
+                    poll_base_url = active_host + next_path;
 }
 std::string conn_ip = "";
-size_t ci_pos = poll_res.find("\"connectionInfo\"");
+size_t ci_pos = poll_res.find(""connectionInfo"");
 if (ci_pos != std::string::npos) {
 std::string ci_sub = poll_res.substr(ci_pos);
 conn_ip = json_get_str(ci_sub, "ip");
@@ -643,17 +641,19 @@ g_session_id.clear();
 return sceKernelExitDeleteThread(0);
 }
 bool cloud_session_start(const std::string& provider,
+const std::string& server_host,
 const std::string& app_name,
 const std::string& game_title,
 const std::string& epic_token,
 const std::string& gfn_token,
 int target_bitrate_kbps) {
 cloud_session_stop();
-g_cur_provider   = provider;
-g_cur_app_name   = app_name;
-g_cur_title      = game_title;
-g_cur_epic_token = epic_token;
-g_cur_gfn_token  = gfn_token;
+g_cur_provider    = provider;
+g_cur_server_host = server_host;
+g_cur_app_name    = app_name;
+g_cur_title       = game_title;
+g_cur_epic_token  = epic_token;
+g_cur_gfn_token   = gfn_token;
 g_server_ip.clear();
 g_session_id.clear();
 {
