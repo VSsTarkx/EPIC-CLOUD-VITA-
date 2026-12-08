@@ -200,6 +200,21 @@ static int json_get_int(const std::string& json, const std::string& key, int def
     return def_val;
 }
 
+static std::string url_encode(const std::string& val) {
+    std::string out;
+    char hex[4];
+    for (unsigned char c : val) {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+            (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+            out.push_back((char)c);
+        } else {
+            snprintf(hex, sizeof(hex), "%%%02X", c);
+            out.append(hex);
+        }
+    }
+    return out;
+}
+
 bool cloud_engine_init() {
     g_stats_mtx = sceKernelCreateMutex("CloudStatsMtx", 0, 0, nullptr);
     g_frame_mtx = sceKernelCreateMutex("CloudFrameMtx", 0, 0, nullptr);
@@ -236,41 +251,91 @@ void cloud_engine_shutdown() {
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = false;
-    out_login.user_code = "WIFI-PAIR";
-    out_login.device_code = "";
-    out_login.verification_url = std::string("https://") + "geforcenow.com";
-    out_login.status_text = "Use o pareamento Wi-Fi pelo celular na Opcao 3.";
-    return true;
-}
+    out_login.user_code.clear();
+    out_login.device_code.clear();
+    out_login.verification_url.clear();
+    out_login.status_text = "Conectando aos servidores da NVIDIA...";
 
+    const std::string auth_url = std::string("https://") + "https://nvidia.com";
+    const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
+    const std::string scopes = "openid consent email tk_client age";
+
+    std::string form = "client_id=" + url_encode(client_id) +
+                       "&scope=" + url_encode(scopes) +
+                       "&device_id=psvita-epic-cloud-001" +
+                       "&device_name=EpicVitaCloud";
+
+    std::string res = http_json_call(auth_url, "POST", form, "", "application/x-www-form-urlencoded");
+
+    std::string dev_code = json_get_str(res, "device_code");
+    std::string usr_code = json_get_str(res, "user_code");
+    std::string ver_comp = json_get_str(res, "verification_uri_complete");
+std::string ver_uri  = json_get_str(res, "verification_uri");
+if (dev_code.empty() || usr_code.empty()) {
+std::string err = json_get_str(res, "error_description");
+if (err.empty()) err = json_get_str(res, "error");
+if (err.empty()) err = res.substr(0, 64);
+out_login.status_text = "Erro NVIDIA: " + err;
+return false;
+}
+out_login.active = true;
+out_login.device_code = dev_code;
+out_login.user_code = usr_code;
+out_login.verification_url = !ver_comp.empty() ? ver_comp : (!ver_uri.empty() ? ver_uri : (std::string("https://") + "nvidia.com"));
+out_login.status_text = "Escaneie o QR Code ou digite o codigo: " + usr_code;
+return true;
+}
 bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
-    (void)login;
-    (void)out_access_token;
-    (void)out_user_name;
-    return false;
+if (!login.active || login.device_code.empty()) return false;
+const std::string token_url = std::string("https://") + "nvidia.com";
+const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
+std::string form = "grant_type=" + url_encode("urn:ietf:params:oauth:grant-type:device_code") +
+"&device_code=" + url_encode(login.device_code) +
+"&client_id=" + url_encode(client_id);
+std::string res = http_json_call(token_url, "POST", form, "", "application/x-www-form-urlencoded");
+std::string access_tok = json_get_str(res, "access_token");
+if (!access_tok.empty()) {
+out_access_token = access_tok;
+login.active = false;
+login.status_text = "Login NVIDIA autorizado com sucesso!";
+std::string user_url = std::string("https://") + "nvidia.com";
+std::string ures = http_json_call(user_url, "GET", "", "Bearer " + access_tok, "");
+std::string uname = json_get_str(ures, "preferred_username");
+if (uname.empty()) uname = json_get_str(ures, "email");
+out_user_name = !uname.empty() ? uname : "Jogador NVIDIA";
+return true;
 }
-
+std::string err = json_get_str(res, "error");
+if (err == "authorization_pending" || err == "slow_down") {
+login.status_text = "Aguardando autorizacao no celular (" + login.user_code + ")...";
+return false;
+}
+if (!err.empty() && res.find("CURL_ERR") == std::string::npos) {
+login.active = false;
+login.status_text = "Login expirado ou negado (" + err + "). Tente novamente.";
+}
+return false;
+}
 static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
-    SceCtrlData pad;
-    bool rear_touch = true;
-    {
-        MutexLock lk(g_input_mtx);
-        pad = g_latest_pad;
-        rear_touch = g_latest_rear_touch;
-    }
-
-    uint16_t mask = 0;
-    if (pad.buttons & SCE_CTRL_CROSS)     mask |= (1 << 0);
-    if (pad.buttons & SCE_CTRL_CIRCLE)    mask |= (1 << 1);
-    if (pad.buttons & SCE_CTRL_SQUARE)    mask |= (1 << 2);
-    if (pad.buttons & SCE_CTRL_TRIANGLE)  mask |= (1 << 3);
-    if (pad.buttons & SCE_CTRL_LTRIGGER)  mask |= (1 << 4);
-    if (pad.buttons & SCE_CTRL_RTRIGGER)  mask |= (1 << 5);
-    if (pad.buttons & SCE_CTRL_START)     mask |= (1 << 6);
-    if (pad.buttons & SCE_CTRL_SELECT)    mask |= (1 << 7);
-    if (pad.buttons & SCE_CTRL_UP)        mask |= (1 << 8);
-    if (pad.buttons & SCE_CTRL_DOWN)      mask |= (1 << 9);
-    if (pad.buttons & SCE_CTRL_LEFT)      mask |= (1 << 10);
+SceCtrlData pad;
+bool rear_touch = true;
+{
+MutexLock lk(g_input_mtx);
+pad = g_latest_pad;
+rear_touch = g_latest_rear_touch;
+}
+uint16_t mask = 0;
+if (pad.buttons & SCE_CTRL_CROSS)     mask |= (1 << 0);
+if (pad.buttons & SCE_CTRL_CIRCLE)    mask |= (1 << 1);
+if (pad.buttons & SCE_CTRL_SQUARE)    mask |= (1 << 2);
+if (pad.buttons & SCE_CTRL_TRIANGLE)  mask |= (1 << 3);
+if (pad.buttons & SCE_CTRL_LTRIGGER)  mask |= (1 << 4);
+if (pad.buttons & SCE_CTRL_RTRIGGER)  mask |= (1 << 5);
+if (pad.buttons & SCE_CTRL_START)     mask |= (1 << 6);
+if (pad.buttons & SCE_CTRL_SELECT)    mask |= (1 << 7);
+if (pad.buttons & SCE_CTRL_UP)        mask |= (1 << 8);
+if (pad.buttons & SCE_CTRL_DOWN)      mask |= (1 << 9);
+if (pad.buttons & SCE_CTRL_LEFT)      mask |= (1 << 10);
 if (pad.buttons & SCE_CTRL_RIGHT)     mask |= (1 << 11);
 uint8_t l2 = 0, r2 = 0;
 if (rear_touch) {
@@ -333,44 +398,45 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     {
         MutexLock lk(g_stats_mtx);
         g_stats.state = CLOUD_STATE_REQUESTING_SESSION;
-        g_stats.status_text = "Solicitando maquina RTX na ABYA (" + g_cur_provider + ")...";
+        g_stats.status_text = "Conectando ao GeForce NOW (" + g_cur_provider + ")...";
         g_stats.packets_received = 0;
         g_stats.frames_decoded = 0;
     }
 
-        std::string gfn_hosts[] = {
-        std::string("https://") + "abya-gfn.cloudmatchbeta.nvidiagrid.net",
-        std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net"
-    };
-    std::string active_host     = gfn_hosts[1];
+    std::string active_host     = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url   = "";
 
-
     if (g_cur_provider == "GeForce NOW") {
+        std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
+
+        if (!auth.empty()) {
+            std::string info_res = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
+            std::string zone_url = json_get_str(info_res, "serverUrl");
+            if (zone_url.empty()) zone_url = json_get_str(info_res, "url");
+            if (!zone_url.empty() && zone_url.find("http") == 0) {
+                while (!zone_url.empty() && zone_url.back() == '/') zone_url.pop_back();
+                active_host = zone_url;
+                active_base_url = active_host + "/v2/session";
+            }
+        }
+
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
         std::string payload = std::string(R"({"sessionRequestData":{"appId":)") + gfn_app_id +
             R"(,"internalTitle":")" + g_cur_title +
-            R"(","availableSupportedControllers":[1],"networkTestSessionId":"vita-cloud-01","parentSessionId":null,"clientIdentification":"GFN-PC","deviceHashId":"psvita-epic-cloud-001","clientVersion":"30.0","sdkVersion":"1.0","streamerVersion":1,"clientPlatformName":"windows","clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"useOps":true,"audioMode":2,"metaData":[{"key":"SubSessionId","value":"epic-)" +
+            R"(","availableSupportedControllers":[1],"networkTestSessionId":"vita-cloud-01","parentSessionId":null,"clientIdentification":"GFN-PC","deviceHashId":"psvita-epic-cloud-001","clientVersion":"30.0","sdkVersion":"1.0","streamerVersion":1,"clientPlatformName":"windows","clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"useOps":true,"audioMode":2,"metaData":[{"key":"SubSessionId","value":"gfn-)" +
             g_cur_app_name +
             R"("}],"sdrSettings":null,"surroundAudioInfo":null,"remoteControllersBitmap":1,"clientTimezoneOffset":-10800,"enhancedStreamMode":1,"appLaunchMode":1,"secureRTSPSupported":false,"partnerCustomData":null}})";
 
-        std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
-        std::string res = "";
+        std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 
-        for (int i = 0; i < 2; i++) {
-            std::string h = gfn_hosts[i];
-            std::string url = h + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR";
-            std::string try_res = http_json_call(url, "POST", payload, auth);
-            int err_c = json_get_int(try_res, "errorCode", -1);
-            if (try_res.find("sessionId") != std::string::npos && err_c == 0) {
-                res = try_res;
-                active_host = h;
-                active_base_url = h + "/v2/session";
-                break;
-            }
-            if (res.empty() || try_res.find("CURL_ERR") == std::string::npos) {
-                res = try_res;
+        if (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0) {
+            std::string sa_host = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net";
+            std::string sa_res = http_json_call(sa_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+            if (sa_res.find("sessionId") != std::string::npos && json_get_int(sa_res, "errorCode", 0) == 0) {
+                res = sa_res;
+                active_host = sa_host;
+                active_base_url = sa_host + "/v2/session";
             }
         }
 
@@ -404,14 +470,14 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             MutexLock lk(g_stats_mtx);
             g_stats.state = CLOUD_STATE_ERROR;
             if (g_cur_gfn_token.empty()) {
-                g_stats.status_text = "Vincule sua conta GeForce NOW na aba CONTA EPIC!";
+                g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
             } else if (res.empty()) {
-                g_stats.status_text = "Sem resposta da ABYA. Verifique o Wi-Fi.";
+                g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
             } else {
                 std::string err_desc = json_get_str(res, "description");
                 if (err_desc.empty()) err_desc = json_get_str(res, "statusDescription");
                 if (err_desc.empty()) err_desc = res.substr(0, 72);
-                g_stats.status_text = "ABYA POST: " + err_desc;
+                g_stats.status_text = "GFN: " + err_desc;
             }
         } else {
             while (g_worker_running) {
@@ -450,7 +516,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 if (!err_desc.empty() && err_desc != "SUCCESS") {
                     MutexLock lk(g_stats_mtx);
                     g_stats.state = CLOUD_STATE_ERROR;
-                    g_stats.status_text = "ABYA ERRO: " + err_desc.substr(0, 52);
+                    g_stats.status_text = "GFN ERRO: " + err_desc.substr(0, 52);
                     break;
                 }
 
@@ -458,13 +524,13 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 if (is_ready) {
                     MutexLock lk(g_stats_mtx);
                     g_stats.state = CLOUD_STATE_STREAMING;
-                    g_stats.status_text = "RTX ABYA PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
+                    g_stats.status_text = "RTX GFN PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
                     break;
                 } else {
                     MutexLock lk(g_stats_mtx);
                     g_stats.state = CLOUD_STATE_IN_QUEUE;
                     g_stats.queue_position = queue_pos;
-                    g_stats.status_text = "Fila ABYA (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
+                    g_stats.status_text = "Fila GFN (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
                 }
                 sceKernelDelayThread(2000 * 1000);
             }
@@ -479,19 +545,17 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         MutexLock lk(g_stats_mtx);
         if (g_session_id.empty() && g_cur_gfn_token.empty()) {
             g_stats.state = CLOUD_STATE_ERROR;
-            g_stats.status_text = "Insira seu Token xCloud/GFN na aba CONTA EPIC.";
+            g_stats.status_text = "Faca login na conta na aba CONTA.";
         } else {
-            g_stats.state = CLOUD_STATE_STREAMING;
-            g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
-        }
-    }
-
-    g_udp_sock = sceNetSocket("CloudMediaUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
-    int nonblock = 1;
-    if (g_udp_sock >= 0) {
-        sceNetSetsockopt(g_udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
-    }
-
+g_stats.state = CLOUD_STATE_STREAMING;
+g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
+}
+}
+g_udp_sock = sceNetSocket("CloudMediaUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
+int nonblock = 1;
+if (g_udp_sock >= 0) {
+sceNetSetsockopt(g_udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
+}
 SceNetSockaddrIn remote_addr;
 memset(&remote_addr, 0, sizeof(remote_addr));
 remote_addr.sin_len = sizeof(remote_addr);
