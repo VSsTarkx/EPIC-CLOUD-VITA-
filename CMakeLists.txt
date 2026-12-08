@@ -9,7 +9,7 @@ set(VITA_TITLEID  "EPICVITA1")
 set(VITA_VERSION  "02.00")
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon -Wno-narrowing")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,--no-rosegment,-z,max-page-size=0x10000")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-q,--no-rosegment,-z,max-page-size=0x10000")
 
 include_directories(src)
 
