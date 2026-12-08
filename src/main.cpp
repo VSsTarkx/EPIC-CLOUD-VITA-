@@ -58,11 +58,32 @@ struct AppConfig {
     int bitrate_kbps;
     int render_mode;
     bool touch_rear_triggers;
+    int server_idx;
 };
 
 static AppConfig g_cfg = {
-    "", "", "", "", 10000, 0, true
+    "", "", "", "", 10000, 0, true, 1
 };
+
+static const char* SERVER_LABELS[5] = {
+    "AUTO (DETECTAR REGIAO)",
+    "ABYA (AMERICA DO SUL / BR)",
+    "NVIDIA SOUTH AMERICA",
+    "NVIDIA FLORIDA (EUA)",
+    "NVIDIA GLOBAL (PROD)"
+};
+
+static std::string get_selected_server_host() {
+    int idx = g_cfg.server_idx % 5;
+    if (idx < 0) idx = 0;
+    if (idx == 0) return "";
+    std::string suffix = ".cloudmatch";
+    suffix += "beta.nvidiagrid.net";
+    if (idx == 1) return "abya" + suffix;
+    if (idx == 2) return "sa-south-1" + suffix;
+    if (idx == 3) return "us-florida" + suffix;
+    return "prod" + suffix;
+}
 
 static AppTab g_tab = TAB_CATALOG;
 static std::vector<GameItem> g_all_games;
@@ -84,7 +105,7 @@ static std::vector<uint8_t> g_qr_matrix;
 static std::string g_qr_label = "GFN-LOGIN";
 static std::string g_qr_url_hint = "ESCANEIE COM A CAMERA DO CELULAR";
 
-// Login Direto GeForce NOW (Device Flow igual OpenNOW Vita)
+// Login Direto GeForce NOW
 static GfnDeviceLogin g_gfn_login = {false, "", "", "", ""};
 static std::atomic<bool> g_gfn_pair_running(false);
 
@@ -233,24 +254,22 @@ static void gl_draw_text(float x, float y, float scale, Color4 col, const std::s
             for (int bit = 0; bit < 5; bit++) {
                 if (bits & (1 << (4 - bit))) {
                     float px = cx + bit * scale;
-                    float py = y + row * scale;
-                    glVertex2f(px, py);
-                    glVertex2f(px + scale, py);
-                    glVertex2f(px + scale, py + scale);
-                    glVertex2f(px, py + scale);
-                }
-            }
-        }
-        cx += 6.0f * scale;
-    }
-    glEnd();
+float py = y + row * scale;
+glVertex2f(px, py);
+glVertex2f(px + scale, py);
+glVertex2f(px + scale, py + scale);
+glVertex2f(px, py + scale);
 }
-
+}
+}
+cx += 6.0f * scale;
+}
+glEnd();
+}
 static void ensure_data_dir() {
-    sceIoMkdir("ux0:data", 0777);
-    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
+sceIoMkdir("ux0:data", 0777);
+sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
 }
-
 static void save_config() {
 ensure_data_dir();
 SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/config.bin", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
@@ -262,8 +281,11 @@ sceIoClose(fd);
 static void load_config() {
 SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/config.bin", SCE_O_RDONLY, 0);
 if (fd >= 0) {
-sceIoRead(fd, &g_cfg, sizeof(g_cfg));
+int n = sceIoRead(fd, &g_cfg, sizeof(g_cfg));
 sceIoClose(fd);
+if (n < (int)sizeof(g_cfg) || g_cfg.server_idx < 0 || g_cfg.server_idx >= 5) {
+g_cfg.server_idx = 1;
+}
 }
 }
 static void save_favorites() {
@@ -407,11 +429,10 @@ static int gfn_catalog_sync_thread(SceSize args, void* argp) {
 (void)args;
 (void)argp;
 g_status_msg = "Atualizando catalogo oficial GeForce NOW...";
-std::string cat_url = std::string("https://") + "static.nvidiagrid.net/supported-public-game-list/locales/gfnpc-pt-BR.json";
+std::string cat_url = "nvidiagrid.net";
 std::string json = vita_https_request(cat_url, "GET", "", "", "");
 if (json.size() > 1000) {
-std::vector<GameItem> loaded;
-// Mantem Fortnite/xCloud no topo
+std::vector loaded;
 loaded.push_back({"FortniteCloud", "FORTNITE (XCLOUD)", "Sem Fila Free", "Xbox Cloud", {16, 124, 16, 255}, {10, 64, 10, 255}, true});
 const Color4 palette[5][2] = {
 {{26, 82, 168, 255},  {11, 35, 82, 255}},
@@ -420,9 +441,10 @@ const Color4 palette[5][2] = {
 {{142, 68, 173, 255}, {65, 28, 84, 255}},
 {{211, 84, 0, 255},   {96, 38, 0, 255}}
 };
+std::string id_key = ""id":";
 size_t pos = 0;
 int count = 0;
-while ((pos = json.find("\"id\":", pos)) != std::string::npos && count < 120) {
+while ((pos = json.find(id_key, pos)) != std::string::npos && count < 120) {
 int gid = extract_json_int_after(json, pos, "id");
 std::string title = extract_json_str_after(json, pos, "title");
 std::string store = extract_json_str_after(json, pos, "store");
@@ -444,7 +466,7 @@ count++;
 pos += 5;
 }
 if (loaded.size() > 2) {
-std::lock_guard<std::mutex> lk(g_net_mtx);
+std::lock_guardstd::mutex lk(g_net_mtx);
 g_all_games = loaded;
 load_favorites();
 rebuild_filtered_catalog();
@@ -484,11 +506,9 @@ g_qr_matrix[y * sz + x] = qr.getModule(x, y) ? 1 : 0;
 static void sync_epic_library_direct() {
     if (strlen(g_cfg.epic_token) == 0) return;
     std::string auth = std::string("bearer ") + g_cfg.epic_token;
-    std::string lib_host = "library-";
-    lib_host += "service.live.use1a.on.epic";
-    lib_host += "https://games.com";
+    std::string lib_url = "https://epicgames.com";
     std::string res = vita_https_request(
-        "https://" + lib_host,
+        lib_url,
         "GET",
         auth,
         "",
@@ -505,12 +525,10 @@ static int epic_auth_worker(SceSize args, void* argp) {
     delete (std::string*)argp;
 
     std::string body = "grant_type=authorization_code&code=" + code;
-    std::string tok_host = "account-public-";
-    tok_host += "service-prod03.ol.epic";
-    tok_host += "https://games.com";
+    std::string tok_url = "https://epicgames.com";
 
     std::string res = vita_https_request(
-        "https://" + tok_host,
+        tok_url,
         "POST",
         "basic MzRhMDJjZjhmNDQxNGUyOWIxNTkyMTg3NmRhMzZmOWE6ZGFhZmJjY2M3Mzc3NDUwMzlkZmZlNTNkOTRmYzc2Y2Y=",
         "application/x-www-form-urlencoded",
@@ -601,6 +619,7 @@ static void start_direct_cloud_session(const GameItem& game) {
     g_streaming = true;
     cloud_session_start(
         game.provider,
+        get_selected_server_host(),
         game.app_name,
         game.title,
         g_cfg.epic_token,
@@ -753,7 +772,7 @@ gl_draw_text(tx + 14, 22, 1.6f, active ? Color4{10, 15, 20, 255} : Color4{200, 2
 }
 gl_draw_text(765, 22, 1.4f, {140, 165, 195, 255}, "MODO DIRETO CLOUD");
 if (g_tab == TAB_CATALOG) {
-std::lock_guard<std::mutex> lk(g_net_mtx);
+std::lock_guardstd::mutex lk(g_net_mtx);
 gl_fill_rect(24, 70, 610, 34, {20, 29, 46, 255});
 std::string filter_label = "BUSCA [QUADRADO]: " + (g_search_query.empty() ? std::string("TODOS OS JOGOS") : g_search_query);
 gl_draw_text(36, 80, 1.5f, {210, 225, 240, 255}, filter_label);
@@ -779,7 +798,7 @@ gl_fill_rect(652, 70, 284, 426, {18, 26, 41, 255});
 gl_draw_rect_outline(652, 70, 284, 426, 1, {45, 62, 85, 255});
 draw_game_cover_card(sel, 668, 86, 252, 165, false);
 gl_draw_text(668, 268, 2.0f, {255, 255, 255, 255}, sel.title);
-gl_draw_text(668, 294, 1.5f, {46, 204, 113, 255}, "SERVIDOR: " + sel.provider);
+gl_draw_text(668, 294, 1.5f, {46, 204, 113, 255}, "SERVIDOR: " + std::string(SERVER_LABELS[g_cfg.server_idx % 5]));
 gl_draw_text(668, 316, 1.5f, {160, 185, 210, 255}, "GENERO: " + sel.genre);
 gl_draw_text(668, 338, 1.5f, {160, 185, 210, 255}, "RESOLUCAO: 720P 60FPS");
 gl_fill_rect(668, 376, 252, 46, {46, 204, 113, 255});
@@ -824,18 +843,19 @@ gl_draw_text(640, 470, 1.3f, {200, 220, 240, 255}, "AUTORIZE NO NAVEGADOR DO CEL
 } else if (g_tab == TAB_SETTINGS) {
 gl_fill_rect(24, 72, 912, 422, {18, 26, 41, 255});
 gl_draw_rect_outline(24, 72, 912, 422, 1, {45, 62, 85, 255});
-gl_draw_text(48, 96, 2.1f, {46, 204, 113, 255}, "AJUSTES DE STREAMING & CONTROLES PS VITA");
+gl_draw_text(48, 92, 2.1f, {46, 204, 113, 255}, "SERVIDOR CLOUD & AJUSTES PS VITA");
 const char* rmodes[3] = {"TELA CHEIA (960X544)", "PROPORCIONAL (16:9)", "NITIDEZ MAXIMA"};
-char opt0[96], opt1[96], opt2[96];
-snprintf(opt0, sizeof(opt0), "BITRATE DE VIDEO:   <  %d KBPS  >", g_cfg.bitrate_kbps);
-snprintf(opt1, sizeof(opt1), "MODO DE TELA:       <  %s  >", rmodes[g_cfg.render_mode % 3]);
-snprintf(opt2, sizeof(opt2), "TOUCH TRASEIRO L2/R2:  %s", g_cfg.touch_rear_triggers ? "ATIVADO" : "DESATIVADO");
-const char* s_opts[4] = {opt0, opt1, opt2, "SALVAR CONFIGURACOES"};
-for (int i = 0; i < 4; i++) {
-float sy = 152.0f + i * 62.0f;
+char opt0[96], opt1[96], opt2[96], opt3[96];
+snprintf(opt0, sizeof(opt0), "SERVIDOR GFN:       <  %s  >", SERVER_LABELS[g_cfg.server_idx % 5]);
+snprintf(opt1, sizeof(opt1), "BITRATE DE VIDEO:   <  %d KBPS  >", g_cfg.bitrate_kbps);
+snprintf(opt2, sizeof(opt2), "MODO DE TELA:       <  %s  >", rmodes[g_cfg.render_mode % 3]);
+snprintf(opt3, sizeof(opt3), "TOUCH TRASEIRO L2/R2:  %s", g_cfg.touch_rear_triggers ? "ATIVADO" : "DESATIVADO");
+const char* s_opts[5] = {opt0, opt1, opt2, opt3, "SALVAR CONFIGURACOES"};
+for (int i = 0; i < 5; i++) {
+float sy = 140.0f + i * 54.0f;
 bool sel = (g_settings_idx == i);
-gl_fill_rect(48, sy, 864, 48, sel ? Color4{46, 204, 113, 255} : Color4{27, 38, 58, 255});
-gl_draw_text(68, sy + 16, 1.8f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242, 252, 255}, s_opts[i]);
+gl_fill_rect(48, sy, 864, 44, sel ? Color4{46, 204, 113, 255} : Color4{27, 38, 58, 255});
+gl_draw_text(68, sy + 14, 1.7f, sel ? Color4{10, 15, 20, 255} : Color4{235, 242, 252, 255}, s_opts[i]);
 }
 }
 gl_fill_rect(0, SCREEN_H - 36, SCREEN_W, 36, {15, 22, 35, 255});
@@ -879,10 +899,8 @@ sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
 load_config();
 init_default_epic_cloud_catalog();
 trigger_gfn_catalog_sync();
-std::string h_gfn = "play.";
-h_gfn += "geforcenow.com";
 generate_real_qr_matrix(
-"https://" + h_gfn,
+"geforcenow.com",
 "GFN-LOGIN",
 "APERTE [X] NA OPCAO 1 PARA GERAR QR"
 );
@@ -909,7 +927,7 @@ g_tab = (AppTab)((g_tab + 2) % 3);
 g_tab = (AppTab)((g_tab + 1) % 3);
 }
 if (g_tab == TAB_CATALOG) {
-std::lock_guard<std::mutex> lk(g_net_mtx);
+std::lock_guardstd::mutex lk(g_net_mtx);
 int total = (int)g_filtered_indices.size();
 if (total > 0) {
 if ((pressed & SCE_CTRL_RIGHT) && g_selected_idx + 1 < total) g_selected_idx++;
@@ -945,10 +963,9 @@ trigger_gfn_pairing_async();
 } else if (g_account_idx == 1) {
 open_virtual_keyboard(3, "TOKEN DE SESSAO GFN / XCLOUD", g_cfg.gfn_token);
 } else if (g_account_idx == 2) {
-std::string epic_auth_url = "www.epic";
-epic_auth_url += "games.com";
+std::string epic_auth_url = "epicgames.com";
 generate_real_qr_matrix(
-"https://" + epic_auth_url,
+epic_auth_url,
 "EPIC-LOGIN",
 "ESCANEIE PARA GERAR O AUTH CODE"
 );
@@ -967,19 +984,22 @@ g_status_msg = "Contas desconectadas.";
 }
 }
 } else if (g_tab == TAB_SETTINGS) {
-if (pressed & SCE_CTRL_DOWN) g_settings_idx = (g_settings_idx + 1) % 4;
-if (pressed & SCE_CTRL_UP) g_settings_idx = (g_settings_idx + 3) % 4;
+if (pressed & SCE_CTRL_DOWN) g_settings_idx = (g_settings_idx + 1) % 5;
+if (pressed & SCE_CTRL_UP) g_settings_idx = (g_settings_idx + 4) % 5;
 if (g_settings_idx == 0) {
+if (pressed & SCE_CTRL_RIGHT) g_cfg.server_idx = (g_cfg.server_idx + 1) % 5;
+if (pressed & SCE_CTRL_LEFT)  g_cfg.server_idx = (g_cfg.server_idx + 4) % 5;
+} else if (g_settings_idx == 1) {
 if ((pressed & SCE_CTRL_RIGHT) && g_cfg.bitrate_kbps < 15000) g_cfg.bitrate_kbps += 1000;
 if ((pressed & SCE_CTRL_LEFT) && g_cfg.bitrate_kbps > 3000) g_cfg.bitrate_kbps -= 1000;
-} else if (g_settings_idx == 1) {
+} else if (g_settings_idx == 2) {
 if (pressed & SCE_CTRL_RIGHT) g_cfg.render_mode = (g_cfg.render_mode + 1) % 3;
 if (pressed & SCE_CTRL_LEFT) g_cfg.render_mode = (g_cfg.render_mode + 2) % 3;
-} else if (g_settings_idx == 2 && (pressed & SCE_CTRL_CROSS)) {
-g_cfg.touch_rear_triggers = !g_cfg.touch_rear_triggers;
 } else if (g_settings_idx == 3 && (pressed & SCE_CTRL_CROSS)) {
+g_cfg.touch_rear_triggers = !g_cfg.touch_rear_triggers;
+} else if (g_settings_idx == 4 && (pressed & SCE_CTRL_CROSS)) {
 save_config();
-g_status_msg = "Configuracoes salvas com sucesso!";
+g_status_msg = "Configuracoes e servidor salvos!";
 }
 }
 }
