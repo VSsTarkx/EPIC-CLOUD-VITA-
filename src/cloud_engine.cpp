@@ -129,7 +129,6 @@ static std::string http_json_call(const std::string& url,
     headers = curl_slist_append(headers, "NV-Client-Version: 2.0.68.130");
     headers = curl_slist_append(headers, "NV-Device-OS: WINDOWS");
     headers = curl_slist_append(headers, "NV-Device-Type: DESKTOP");
-    headers = curl_slist_append(headers, "NV-Browser-Type: CHROME");
 
     if (!content_type.empty()) {
         std::string ct = "Content-Type: " + content_type;
@@ -277,18 +276,19 @@ void cloud_engine_shutdown() {
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.active = false;
-out_login.user_code.clear();
-out_login.device_code.clear();
+    out_login.user_code.clear();
+    out_login.device_code.clear();
 out_login.verification_url.clear();
-out_login.status_text = "Conectando aos servidores da NVIDIA...";
+out_login.status_text = "Conectando aos servidores da NVIDIA / ABYA...";
 std::string h_login = "log";
 h_login += "in.nvi";
 h_login += "dia.com";
 const std::string auth_url = "https://" + h_login + "/device/authorize";
 const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
-const std::string scopes = "openid consent email tk_client age";
+const std::string scopes = "openid consent email tk_client age offline_access";
 std::string form = "client_id=" + url_encode(client_id) +
 "&scope=" + url_encode(scopes) +
+"&prompt=" + url_encode("select_account") +
 "&device_id=" + url_encode(get_vita_device_uuid()) +
 "&device_name=EpicVitaCloud";
 std::string res = http_json_call(auth_url, "POST", form, "", "application/x-www-form-urlencoded");
@@ -310,7 +310,7 @@ out_login.active = true;
 out_login.device_code = dev_code;
 out_login.user_code = usr_code;
 out_login.verification_url = !ver_comp.empty() ? ver_comp : (!ver_uri.empty() ? ver_uri : ("https://" + fallback_pin));
-out_login.status_text = "Escaneie o QR Code ou digite o codigo: " + usr_code;
+out_login.status_text = "Escaneie o QR Code e selecione seu provedor (ABYA / NVIDIA): " + usr_code;
 return true;
 }
 bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
@@ -468,21 +468,17 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             std::string zone_url = json_get_str(info_res, "serverUrl");
             if (zone_url.empty()) zone_url = json_get_str(info_res, "url");
 
-            if (zone_url.empty()) {
-                std::string local_reg = json_get_str(info_res, "value");
-                if (!local_reg.empty() && local_reg.find("http") != 0) {
-                    size_t reg_pos = info_res.find("\"" + local_reg + "\"");
-                    if (reg_pos != std::string::npos) {
-                        std::string sub_reg = info_res.substr(reg_pos);
-                        std::string found_url = json_get_str(sub_reg, "value");
-                        if (found_url.find("https://") == 0) {
-                            zone_url = found_url;
-                        }
-                    }
+            if (zone_url.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
+                if (info_res.find("sa-south-1") != std::string::npos || info_res.find("ABYA") != std::string::npos) {
+                    zone_url = "https://nvidiagrid.net";
+                } else if (info_res.find("us-florida") != std::string::npos) {
+                    zone_url = "https://nvidiagrid.net";
+                } else if (info_res.find("us-east") != std::string::npos) {
+                    zone_url = "https://nvidiagrid.net";
                 }
             }
 
-                if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
+            if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
                 while (!zone_url.empty() && zone_url.back() == '/') zone_url.pop_back();
                 active_host = zone_url;
                 active_base_url = active_host + "/v2/session";
@@ -494,7 +490,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             active_host = "https://nvidiagrid.net";
             active_base_url = active_host + "/v2/session";
         }
-
 
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
         if (gfn_app_id.empty() || gfn_app_id == "0") gfn_app_id = "100083111";
@@ -512,7 +507,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "clientVersion" + q + ":" + q + "2.0.68.130" + q + ","
             + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
             + q + "streamerVersion" + q + ":1,"
-            + q + "clientPlatformName" + q + ":" + q + "browser" + q + ","
+            + q + "clientPlatformName" + q + ":" + q + "windows" + q + ","
             + q + "clientRequestMonitorSettings" + q + ":[{"
                 + q + "monitorId" + q + ":0,"
                 + q + "positionX" + q + ":0,"
@@ -527,8 +522,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "audioMode" + q + ":2,"
             + q + "metaData" + q + ":["
                 + "{" + q + "key" + q + ":" + q + "SubSessionId" + q + "," + q + "value" + q + ":" + q + dev_uuid + q + "},"
-                + "{" + q + "key" + q + ":" + q + "wssignaling" + q + "," + q + "value" + q + ":" + q + "1" + q + "},"
-                + "{" + q + "key" + q + ":" + q + "BrowserType" + q + "," + q + "value" + q + ":" + q + "CHROME" + q + "}"
+                + "{" + q + "key" + q + ":" + q + "wssignaling" + q + "," + q + "value" + q + ":" + q + "1" + q + "}"
             + "],"
             + q + "sdrHdrMode" + q + ":0,"
             + q + "surroundAudioInfo" + q + ":0,"
@@ -546,7 +540,23 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             sceIoClose(req_fd);
         }
 
-        std::string res = http_json_call(active_base_url + "?keyboardLayout=en-US&languageCode=en_US", "POST", payload, auth);
+        std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+
+        if (g_cur_server_host.empty() && (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0)) {
+            std::string suffix = ".cloudmatch";
+            suffix += "beta.nvidiagrid.net";
+            const char* prefixes[3] = {"sa-south-1", "us-florida", "us-east"};
+            for (int i = 0; i < 3; i++) {
+                std::string try_host = std::string("https://") + prefixes[i] + suffix;
+                std::string try_res = http_json_call(try_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+                if (try_res.find("sessionId") != std::string::npos && json_get_int(try_res, "errorCode", 0) == 0) {
+                    res = try_res;
+                    active_host = try_host;
+                    active_base_url = try_host + "/v2/session";
+                    break;
+                }
+            }
+        }
 
         SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (post_fd >= 0) {
@@ -555,28 +565,24 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         }
 
         int post_err         = json_get_int(res, "errorCode", 0);
-        int req_status_code  = json_get_int(res, "statusCode", 1);
         g_session_id         = json_get_str(res, "sessionId");
         std::string res_path = json_get_str(res, "resourcePath");
-        std::string srv_ip   = json_get_str(res, "serverIp");
-        std::string sig_url  = json_get_str(res, "signalingUrl");
-        g_server_port        = json_get_int(res, "port", 47998);
-        int q_pos            = json_get_int(res, "queuePosition", 0);
-
-        if (!sig_url.empty() && sig_url.find("http") == 0) {
-            poll_base_url = sig_url;
-        } else if (!srv_ip.empty() && !res_path.empty()) {
-            poll_base_url = std::string("https://") + srv_ip + res_path;
-        } else if (!res_path.empty() && res_path.find("http") == 0) {
-            poll_base_url = res_path;
-        } else if (!res_path.empty() && res_path[0] == '/') {
-            poll_base_url = active_host + res_path;
-        } else {
-            poll_base_url = active_base_url + "/" + g_session_id;
-        }
-
-if (g_session_id.empty() || post_err != 0 || req_status_code == 4) {
-g_session_id.clear();
+std::string srv_ip   = json_get_str(res, "serverIp");
+std::string sig_url  = json_get_str(res, "signalingUrl");
+g_server_port        = json_get_int(res, "port", 47998);
+int q_pos            = json_get_int(res, "queuePosition", 0);
+if (!sig_url.empty() && sig_url.find("http") == 0) {
+poll_base_url = sig_url;
+} else if (!srv_ip.empty() && !res_path.empty()) {
+poll_base_url = std::string("https://") + srv_ip + res_path;
+} else if (!res_path.empty() && res_path.find("http") == 0) {
+poll_base_url = res_path;
+} else if (!res_path.empty() && res_path[0] == '/') {
+poll_base_url = active_host + res_path;
+} else {
+poll_base_url = active_base_url + "/" + g_session_id;
+}
+if (g_session_id.empty() || post_err != 0) {
 MutexLock lk(g_stats_mtx);
 g_stats.state = CLOUD_STATE_ERROR;
 if (g_cur_gfn_token.empty()) {
@@ -584,8 +590,8 @@ g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
 } else if (res.empty()) {
 g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
 } else {
-std::string err_desc = json_get_str(res, "statusDescription");
-if (err_desc.empty()) err_desc = json_get_str(res, "description");
+std::string err_desc = json_get_str(res, "description");
+if (err_desc.empty()) err_desc = json_get_str(res, "statusDescription");
 if (err_desc.empty()) err_desc = res.substr(0, 72);
 g_stats.status_text = "GFN: " + err_desc;
 }
