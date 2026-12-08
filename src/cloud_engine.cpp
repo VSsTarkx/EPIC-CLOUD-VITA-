@@ -473,35 +473,43 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             }
         }
 
-        std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
-        if (gfn_app_id.empty() || gfn_app_id == "0") gfn_app_id = "100083111";
+               std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
+        if (gfn_app_id.empty()) gfn_app_id = "100083111";
 
-        std::string payload = "{";
-        payload += "\"sessionRequestData\":{";
-        payload += "\"appId\":" + gfn_app_id + ",";
-        payload += "\"internalTitle\":\"" + g_cur_title + "\",";
-        payload += "\"availableSupportedControllers\":[1],";
-        payload += "\"networkTestSessionId\":\"vita-cloud-01\",";
-        payload += "\"parentSessionId\":null,";
-        payload += "\"clientIdentification\":\"GFN-PC\",";
-        payload += "\"deviceHashId\":\"psvita-epic-cloud-001\",";
-        payload += "\"clientVersion\":\"30.0\",";
-        payload += "\"sdkVersion\":\"1.0\",";
-        payload += "\"streamerVersion\":1,";
-        payload += "\"clientPlatformName\":\"windows\",";
-        payload += "\"clientRequestMonitorSettings\":[{\"widthInPixels\":1280,\"heightInPixels\":720,\"framesPerSecond\":60,\"displayData\":null}],";
-        payload += "\"useOps\":true,";
-        payload += "\"audioMode\":2,";
-        payload += "\"metaData\":[{\"key\":\"SubSessionId\",\"value\":\"epic-" + gfn_app_id + "\"}],";
-        payload += "\"sdrSettings\":null,";
-        payload += "\"surroundAudioInfo\":null,";
-        payload += "\"remoteControllersBitmap\":1,";
-        payload += "\"clientTimezoneOffset\":-10800,";
-        payload += "\"enhancedStreamMode\":1,";
-        payload += "\"appLaunchMode\":1,";
-        payload += "\"secureRTSPSupported\":false,";
-        payload += "\"partnerCustomData\":null";
-        payload += "}}";
+        std::string q = "\"";
+        std::string payload = "{" + q + "sessionRequestData" + q + ":{"
+            + q + "appId" + q + ":" + gfn_app_id + ","
+            + q + "internalTitle" + q + ":" + q + g_cur_title + q + ","
+            + q + "availableSupportedControllers" + q + ":[1],"
+            + q + "networkTestSessionId" + q + ":" + q + "vita-cloud-01" + q + ","
+            + q + "parentSessionId" + q + ":null,"
+            + q + "clientIdentification" + q + ":" + q + "GFN-PC" + q + ","
+            + q + "deviceHashId" + q + ":" + q + "psvita-epic-cloud-001" + q + ","
+            + q + "clientVersion" + q + ":" + q + "30.0" + q + ","
+            + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
+            + q + "streamerVersion" + q + ":1,"
+            + q + "clientPlatformName" + q + ":" + q + "windows" + q + ","
+            + q + "clientRequestMonitorSettings" + q + ":[{"
+                + q + "widthInPixels" + q + ":1280,"
+                + q + "heightInPixels" + q + ":720,"
+                + q + "framesPerSecond" + q + ":60,"
+                + q + "displayData" + q + ":null"
+            + "}],"
+            + q + "useOps" + q + ":true,"
+            + q + "audioMode" + q + ":2,"
+            + q + "metaData" + q + ":[{"
+                + q + "key" + q + ":" + q + "SubSessionId" + q + ","
+                + q + "value" + q + ":" + q + "epic-" + g_fn_app_id + q
+            + "}],"
+            + q + "sdrSettings" + q + ":null,"
+            + q + "surroundAudioInfo" + q + ":null,"
+            + q + "remoteControllersBitmap" + q + ":1,"
+            + q + "clientTimezoneOffset" + q + ":-10800,"
+            + q + "enhancedStreamMode" + q + ":1,"
+            + q + "appLaunchMode" + q + ":1,"
+            + q + "secureRTSPSupported" + q + ":false,"
+            + q + "partnerCustomData" + q + ":null"
+        + "}}";
 
         SceUID req_fd = sceIoOpen("ux0:data/EpicVitaCloud/req_payload.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (req_fd >= 0) {
