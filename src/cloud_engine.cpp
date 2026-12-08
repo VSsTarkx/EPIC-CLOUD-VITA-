@@ -100,8 +100,8 @@ static std::string http_json_call(const std::string& url,
     std::string response;
     struct curl_slist* headers = nullptr;
     headers = curl_slist_append(headers, "Accept: application/json");
-    std::string origin_hdr  = std::string("Origin: https://") + "https://geforcenow.com";
-    std::string referer_hdr = std::string("Referer: https://") + "https://geforcenow.com";
+    std::string origin_hdr  = std::string("Origin: https://") + "play." + "geforcenow.com";
+    std::string referer_hdr = std::string("Referer: https://") + "play." + "https://geforcenow.com";
     headers = curl_slist_append(headers, origin_hdr.c_str());
     headers = curl_slist_append(headers, referer_hdr.c_str());
     headers = curl_slist_append(headers, "NV-Client-Id: GFN-PC");
@@ -256,7 +256,7 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.verification_url.clear();
     out_login.status_text = "Conectando aos servidores da NVIDIA...";
 
-    const std::string auth_url = std::string("https://") + "https://nvidia.com";
+    const std::string auth_url = std::string("https://") + "login." + "https://nvidia.com";
     const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
     const std::string scopes = "openid consent email tk_client age";
 
@@ -281,13 +281,13 @@ return false;
 out_login.active = true;
 out_login.device_code = dev_code;
 out_login.user_code = usr_code;
-out_login.verification_url = !ver_comp.empty() ? ver_comp : (!ver_uri.empty() ? ver_uri : (std::string("https://") + "nvidia.com"));
+out_login.verification_url = !ver_comp.empty() ? ver_comp : (!ver_uri.empty() ? ver_uri : (std::string("https://") + "static-login." + "nvidia.com"));
 out_login.status_text = "Escaneie o QR Code ou digite o codigo: " + usr_code;
 return true;
 }
 bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
 if (!login.active || login.device_code.empty()) return false;
-const std::string token_url = std::string("https://") + "nvidia.com";
+const std::string token_url = std::string("https://") + "login." + "nvidia.com";
 const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
 std::string form = "grant_type=" + url_encode("urn:ietf:params:oauth:grant-type:device_code") +
 "&device_code=" + url_encode(login.device_code) +
@@ -298,7 +298,7 @@ if (!access_tok.empty()) {
 out_access_token = access_tok;
 login.active = false;
 login.status_text = "Login NVIDIA autorizado com sucesso!";
-std::string user_url = std::string("https://") + "nvidia.com";
+std::string user_url = std::string("https://") + "login." + "nvidia.com";
 std::string ures = http_json_call(user_url, "GET", "", "Bearer " + access_tok, "");
 std::string uname = json_get_str(ures, "preferred_username");
 if (uname.empty()) uname = json_get_str(ures, "email");
@@ -317,49 +317,53 @@ login.status_text = "Login expirado ou negado (" + err + "). Tente novamente.";
 return false;
 }
 static void build_vita_input_packet(uint8_t* pkt, size_t& out_len) {
-SceCtrlData pad;
-bool rear_touch = true;
-{
-MutexLock lk(g_input_mtx);
-pad = g_latest_pad;
-rear_touch = g_latest_rear_touch;
+    SceCtrlData pad;
+    bool rear_touch = true;
+    {
+        MutexLock lk(g_input_mtx);
+        pad = g_latest_pad;
+        rear_touch = g_latest_rear_touch;
+    }
+
+    uint16_t mask = 0;
+    if (pad.buttons & SCE_CTRL_CROSS)     mask |= (1 << 0);
+    if (pad.buttons & SCE_CTRL_CIRCLE)    mask |= (1 << 1);
+    if (pad.buttons & SCE_CTRL_SQUARE)    mask |= (1 << 2);
+    if (pad.buttons & SCE_CTRL_TRIANGLE)  mask |= (1 << 3);
+    if (pad.buttons & SCE_CTRL_LTRIGGER)  mask |= (1 << 4);
+    if (pad.buttons & SCE_CTRL_RTRIGGER)  mask |= (1 << 5);
+    if (pad.buttons & SCE_CTRL_START)     mask |= (1 << 6);
+    if (pad.buttons & SCE_CTRL_SELECT)    mask |= (1 << 7);
+    if (pad.buttons & SCE_CTRL_UP)        mask |= (1 << 8);
+    if (pad.buttons & SCE_CTRL_DOWN)      mask |= (1 << 9);
+    if (pad.buttons & SCE_CTRL_LEFT)      mask |= (1 << 10);
+    if (pad.buttons & SCE_CTRL_RIGHT)     mask |= (1 << 11);
+
+    uint8_t l2 = 0, r2 = 0;
+    if (rear_touch) {
+        SceTouchData touch;
+        memset(&touch, 0, sizeof(touch));
+        if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &touch, 1) > 0) {
+            for (int i = 0; i < touch.reportNum; i++) {
+                if (touch.report[i].x < 960) l2 = 255;
+                else r2 = 255;
+            }
+        }
+    }
+
+    memset(pkt, 0, 24);
+    pkt[0] = 'V'; pkt[1] = 'I'; pkt[2] = 'T'; pkt[3] = 'A';
+    pkt[4] = 0x01;
+    memcpy(pkt + 6, &mask, sizeof(mask));
+    pkt[8]  = pad.lx;
+    pkt[9]  = pad.ly;
+    pkt[10] = pad.rx;
+    pkt[11] = pad.ry;
+    pkt[12] = l2;
+    pkt[13] = r2;
+    out_len = 24;
 }
-uint16_t mask = 0;
-if (pad.buttons & SCE_CTRL_CROSS)     mask |= (1 << 0);
-if (pad.buttons & SCE_CTRL_CIRCLE)    mask |= (1 << 1);
-if (pad.buttons & SCE_CTRL_SQUARE)    mask |= (1 << 2);
-if (pad.buttons & SCE_CTRL_TRIANGLE)  mask |= (1 << 3);
-if (pad.buttons & SCE_CTRL_LTRIGGER)  mask |= (1 << 4);
-if (pad.buttons & SCE_CTRL_RTRIGGER)  mask |= (1 << 5);
-if (pad.buttons & SCE_CTRL_START)     mask |= (1 << 6);
-if (pad.buttons & SCE_CTRL_SELECT)    mask |= (1 << 7);
-if (pad.buttons & SCE_CTRL_UP)        mask |= (1 << 8);
-if (pad.buttons & SCE_CTRL_DOWN)      mask |= (1 << 9);
-if (pad.buttons & SCE_CTRL_LEFT)      mask |= (1 << 10);
-if (pad.buttons & SCE_CTRL_RIGHT)     mask |= (1 << 11);
-uint8_t l2 = 0, r2 = 0;
-if (rear_touch) {
-SceTouchData touch;
-memset(&touch, 0, sizeof(touch));
-if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &touch, 1) > 0) {
-for (int i = 0; i < touch.reportNum; i++) {
-if (touch.report[i].x < 960) l2 = 255;
-else r2 = 255;
-}
-}
-}
-memset(pkt, 0, 24);
-pkt[0] = 'V'; pkt[1] = 'I'; pkt[2] = 'T'; pkt[3] = 'A';
-pkt[4] = 0x01;
-memcpy(pkt + 6, &mask, sizeof(mask));
-pkt[8]  = pad.lx;
-pkt[9]  = pad.ly;
-pkt[10] = pad.rx;
-pkt[11] = pad.ry;
-pkt[12] = l2;
-pkt[13] = r2;
-out_len = 24;
-}
+
 static void render_stream_telemetry_overlay(uint32_t tick, bool connected_remote) {
     MutexLock lk(g_frame_mtx);
     for (int y = 0; y < STREAM_H; y++) {
@@ -403,7 +407,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    std::string active_host     = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
+    std::string active_host     = std::string("https://") + "prod." + "cloudmatchbeta.nvidiagrid.net";
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url   = "";
 
@@ -431,7 +435,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 
         if (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0) {
-            std::string sa_host = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net";
+            std::string sa_host = std::string("https://") + "sa-south-1." + "cloudmatchbeta.nvidiagrid.net";
             std::string sa_res = http_json_call(sa_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
             if (sa_res.find("sessionId") != std::string::npos && json_get_int(sa_res, "errorCode", 0) == 0) {
                 res = sa_res;
@@ -518,35 +522,33 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                     g_stats.state = CLOUD_STATE_ERROR;
                     g_stats.status_text = "GFN ERRO: " + err_desc.substr(0, 52);
                     break;
-                }
-
-                bool is_ready = (!g_server_ip.empty() || status_code == 2 || status_code == 3);
-                if (is_ready) {
-                    MutexLock lk(g_stats_mtx);
-                    g_stats.state = CLOUD_STATE_STREAMING;
-                    g_stats.status_text = "RTX GFN PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
-                    break;
-                } else {
-                    MutexLock lk(g_stats_mtx);
-                    g_stats.state = CLOUD_STATE_IN_QUEUE;
-                    g_stats.queue_position = queue_pos;
-                    g_stats.status_text = "Fila GFN (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
-                }
-                sceKernelDelayThread(2000 * 1000);
-            }
-        }
-    } else {
-        std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
-        std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
-        std::string xcloud_url = std::string("https://") + "xboxlive.com";
-        std::string res = http_json_call(xcloud_url, "POST", body, auth);
-        g_session_id = json_get_str(res, "sessionPath");
-
-        MutexLock lk(g_stats_mtx);
-        if (g_session_id.empty() && g_cur_gfn_token.empty()) {
-            g_stats.state = CLOUD_STATE_ERROR;
-            g_stats.status_text = "Faca login na conta na aba CONTA.";
-        } else {
+}
+bool is_ready = (!g_server_ip.empty() || status_code == 2 || status_code == 3);
+if (is_ready) {
+MutexLock lk(g_stats_mtx);
+g_stats.state = CLOUD_STATE_STREAMING;
+g_stats.status_text = "RTX GFN PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
+break;
+} else {
+MutexLock lk(g_stats_mtx);
+g_stats.state = CLOUD_STATE_IN_QUEUE;
+g_stats.queue_position = queue_pos;
+g_stats.status_text = "Fila GFN (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
+}
+sceKernelDelayThread(2000 * 1000);
+}
+}
+} else {
+std::string body = R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})";
+std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
+std::string xcloud_url = std::string("https://") + "gssv-play-prodxhome." + "xboxlive.com";
+std::string res = http_json_call(xcloud_url, "POST", body, auth);
+g_session_id = json_get_str(res, "sessionPath");
+MutexLock lk(g_stats_mtx);
+if (g_session_id.empty() && g_cur_gfn_token.empty()) {
+g_stats.state = CLOUD_STATE_ERROR;
+g_stats.status_text = "Faca login na conta na aba CONTA.";
+} else {
 g_stats.state = CLOUD_STATE_STREAMING;
 g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
 }
