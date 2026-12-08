@@ -461,16 +461,28 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 
         if (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0) {
-            std::string h_sa = "sa-so";
-            h_sa += "uth-1.cloudmatch";
-            h_sa += "beta.nvidiagrid.net";
+            std::string h_abya = "ab";
+            h_abya += "ya.cloudmatch";
+            h_abya += "beta.nvidiagrid.net";
 
-            std::string sa_host = "https://" + h_sa;
-            std::string sa_res = http_json_call(sa_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
-            if (sa_res.find("sessionId") != std::string::npos && json_get_int(sa_res, "errorCode", 0) == 0) {
-                res = sa_res;
-                active_host = sa_host;
-                active_base_url = sa_host + "/v2/session";
+            std::string abya_host = "https://" + h_abya;
+            std::string abya_res = http_json_call(abya_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+            if (abya_res.find("sessionId") != std::string::npos && json_get_int(abya_res, "errorCode", 0) == 0) {
+                res = abya_res;
+                active_host = abya_host;
+                active_base_url = abya_host + "/v2/session";
+            } else {
+                std::string h_sa = "sa-so";
+                h_sa += "uth-1.cloudmatch";
+                h_sa += "beta.nvidiagrid.net";
+
+                std::string sa_host = "https://" + h_sa;
+                std::string sa_res = http_json_call(sa_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+                if (sa_res.find("sessionId") != std::string::npos && json_get_int(sa_res, "errorCode", 0) == 0) {
+                    res = sa_res;
+                    active_host = sa_host;
+                    active_base_url = sa_host + "/v2/session";
+                }
             }
         }
 
@@ -529,20 +541,18 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 std::string err_desc = json_get_str(poll_res, "statusDescription");
 
                 std::string next_path = json_get_str(poll_res, "resourcePath");
-                if (!next_path.empty() && next_path[0] == '/') {
-                    poll_base_url = active_host + next_path;
-                }
-
-                std::string conn_ip = "";
-                size_t ci_pos = poll_res.find("\"connectionInfo\"");
-                if (ci_pos != std::string::npos) {
-                    std::string ci_sub = poll_res.substr(ci_pos);
-                    conn_ip = json_get_str(ci_sub, "ip");
-                    if (conn_ip.empty()) conn_ip = json_get_str(ci_sub, "serverIp");
-                    int c_port = json_get_int(ci_sub, "port", 0);
-                    if (c_port > 0) g_server_port = c_port;
-                }
-
+if (!next_path.empty() && next_path[0] == '/') {
+poll_base_url = active_host + next_path;
+}
+std::string conn_ip = "";
+size_t ci_pos = poll_res.find(""connectionInfo"");
+if (ci_pos != std::string::npos) {
+std::string ci_sub = poll_res.substr(ci_pos);
+conn_ip = json_get_str(ci_sub, "ip");
+if (conn_ip.empty()) conn_ip = json_get_str(ci_sub, "serverIp");
+int c_port = json_get_int(ci_sub, "port", 0);
+if (c_port > 0) g_server_port = c_port;
+}
 if (!conn_ip.empty() && conn_ip != "0.0.0.0") {
 g_server_ip = conn_ip;
 }
