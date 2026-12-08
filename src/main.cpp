@@ -392,7 +392,7 @@ sceHttpDeleteTemplate(tpl);
 return response;
 }
 static std::string extract_json_value(const std::string& json, const std::string& key) {
-std::string pat = """ + key + """;
+std::string pat = "\"" + key + "\"";
 size_t pos = json.find(pat);
 if (pos == std::string::npos) return "";
 pos = json.find(':', pos + pat.size());
@@ -404,7 +404,7 @@ if (q2 == std::string::npos) return "";
 return json.substr(q1 + 1, q2 - q1 - 1);
 }
 static int extract_json_int_after(const std::string& json, size_t start_pos, const std::string& key) {
-std::string pat = """ + key + """;
+std::string pat = "\"" + key + "\"";
 size_t pos = json.find(pat, start_pos);
 if (pos == std::string::npos) return 0;
 size_t colon = json.find(':', pos + pat.size());
@@ -414,7 +414,7 @@ while (v < json.size() && (json[v] == ' ' || json[v] == '"')) v++;
 return atoi(json.c_str() + v);
 }
 static std::string extract_json_str_after(const std::string& json, size_t start_pos, const std::string& key) {
-std::string pat = """ + key + """;
+std::string pat = "\"" + key + "\"";
 size_t pos = json.find(pat, start_pos);
 if (pos == std::string::npos) return "";
 size_t colon = json.find(':', pos + pat.size());
@@ -432,7 +432,7 @@ g_status_msg = "Atualizando catalogo oficial GeForce NOW...";
 std::string cat_url = "nvidiagrid.net";
 std::string json = vita_https_request(cat_url, "GET", "", "", "");
 if (json.size() > 1000) {
-std::vector loaded;
+std::vector<GameItem> loaded;
 loaded.push_back({"FortniteCloud", "FORTNITE (XCLOUD)", "Sem Fila Free", "Xbox Cloud", {16, 124, 16, 255}, {10, 64, 10, 255}, true});
 const Color4 palette[5][2] = {
 {{26, 82, 168, 255},  {11, 35, 82, 255}},
@@ -441,7 +441,7 @@ const Color4 palette[5][2] = {
 {{142, 68, 173, 255}, {65, 28, 84, 255}},
 {{211, 84, 0, 255},   {96, 38, 0, 255}}
 };
-std::string id_key = ""id":";
+std::string id_key = "\"id\":";
 size_t pos = 0;
 int count = 0;
 while ((pos = json.find(id_key, pos)) != std::string::npos && count < 120) {
@@ -466,7 +466,7 @@ count++;
 pos += 5;
 }
 if (loaded.size() > 2) {
-std::lock_guardstd::mutex lk(g_net_mtx);
+std::lock_guard<std::mutex> lk(g_net_mtx);
 g_all_games = loaded;
 load_favorites();
 rebuild_filtered_catalog();
