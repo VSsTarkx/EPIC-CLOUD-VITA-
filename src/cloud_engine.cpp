@@ -338,14 +338,14 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    const char* gfn_hosts[] = {
-        "https://nvidiagrid.net",
-        "https://nvidiagrid.net",
-        "https://nvidiagrid.net"
+        std::string gfn_hosts[] = {
+        std::string("https://") + "abya-gfn.cloudmatchbeta.nvidiagrid.net",
+        std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net"
     };
-    std::string active_host     = gfn_hosts[0];
+    std::string active_host     = gfn_hosts[1];
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url   = "";
+
 
     if (g_cur_provider == "GeForce NOW") {
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
@@ -358,7 +358,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
         std::string res = "";
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
             std::string h = gfn_hosts[i];
             std::string url = h + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR";
             std::string try_res = http_json_call(url, "POST", payload, auth);
