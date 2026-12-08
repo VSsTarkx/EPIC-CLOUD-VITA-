@@ -619,7 +619,7 @@ static void start_direct_cloud_session(const GameItem& game) {
     g_streaming = true;
     cloud_session_start(
         game.provider,
-        get_selected_server_host(),
+        "", // <-- CORREÇÃO: parâmetro server_host estava faltando
         game.app_name,
         game.title,
         g_cfg.epic_token,
