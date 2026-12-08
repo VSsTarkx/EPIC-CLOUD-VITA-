@@ -314,8 +314,11 @@ login.status_text = "Login NVIDIA autorizado com sucesso!";
 std::string user_url = "https://" + h_login + "/userinfo";
 std::string ures = http_json_call(user_url, "GET", "", "Bearer " + access_tok, "");
 std::string uname = json_get_str(ures, "preferred_username");
-if (uname.empty()) uname = json_get_str(ures, "email");
-out_user_name = !uname.empty() ? uname : "Jogador NVIDIA";
+if (uname.empty()) uname = json_get_str(ures, "name");
+if (uname.empty()) uname = json_get_str(ures, "given_name");
+size_t at_pos = uname.find('@');
+if (at_pos != std::string::npos) uname = uname.substr(0, at_pos);
+out_user_name = !uname.empty() ? uname : "CONECTADO";
 return true;
 }
 std::string err = json_get_str(res, "error");
@@ -433,6 +436,12 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
         if (!auth.empty()) {
             std::string info_res = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
+            SceUID info_fd = sceIoOpen("ux0:data/EpicVitaCloud/server_info.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+            if (info_fd >= 0) {
+                sceIoWrite(info_fd, info_res.c_str(), info_res.size());
+                sceIoClose(info_fd);
+            }
+
             std::string zone_url = json_get_str(info_res, "serverUrl");
             if (zone_url.empty()) zone_url = json_get_str(info_res, "url");
             if (!zone_url.empty() && zone_url.find("http") == 0) {
@@ -534,13 +543,12 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                     if (c_port > 0) g_server_port = c_port;
                 }
 
-                if (!conn_ip.empty() && conn_ip != "0.0.0.0") {
-                    g_server_ip = conn_ip;
-                }
-
-                if (!err_desc.empty() && err_desc != "SUCCESS") {
-                    MutexLock lk(g_stats_mtx);
-                    g_stats.state = CLOUD_STATE_ERROR;
+if (!conn_ip.empty() && conn_ip != "0.0.0.0") {
+g_server_ip = conn_ip;
+}
+if (!err_desc.empty() && err_desc != "SUCCESS") {
+MutexLock lk(g_stats_mtx);
+g_stats.state = CLOUD_STATE_ERROR;
 g_stats.status_text = "GFN ERRO: " + err_desc.substr(0, 52);
 break;
 }
