@@ -499,7 +499,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "audioMode" + q + ":2,"
             + q + "metaData" + q + ":[{"
                 + q + "key" + q + ":" + q + "SubSessionId" + q + ","
-                + q + "value" + q + ":" + q + "epic-" + g_fn_app_id + q
+                + q + "value" + q + ":" + q + "epic-" + gfn_app_id + q
             + "}],"
             + q + "sdrSettings" + q + ":null,"
             + q + "surroundAudioInfo" + q + ":null,"
