@@ -422,7 +422,7 @@ const Color4 palette[5][2] = {
 };
 size_t pos = 0;
 int count = 0;
-while ((pos = json.find(""id":", pos)) != std::string::npos && count < 120) {
+while ((pos = json.find("\"id\":", pos)) != std::string::npos && count < 120) {
 int gid = extract_json_int_after(json, pos, "id");
 std::string title = extract_json_str_after(json, pos, "title");
 std::string store = extract_json_str_after(json, pos, "store");
@@ -444,7 +444,7 @@ count++;
 pos += 5;
 }
 if (loaded.size() > 2) {
-std::lock_guardstd::mutex lk(g_net_mtx);
+std::lock_guard<std::mutex> lk(g_net_mtx);
 g_all_games = loaded;
 load_favorites();
 rebuild_filtered_catalog();
@@ -753,7 +753,7 @@ gl_draw_text(tx + 14, 22, 1.6f, active ? Color4{10, 15, 20, 255} : Color4{200, 2
 }
 gl_draw_text(765, 22, 1.4f, {140, 165, 195, 255}, "MODO DIRETO CLOUD");
 if (g_tab == TAB_CATALOG) {
-std::lock_guardstd::mutex lk(g_net_mtx);
+std::lock_guard<std::mutex> lk(g_net_mtx);
 gl_fill_rect(24, 70, 610, 34, {20, 29, 46, 255});
 std::string filter_label = "BUSCA [QUADRADO]: " + (g_search_query.empty() ? std::string("TODOS OS JOGOS") : g_search_query);
 gl_draw_text(36, 80, 1.5f, {210, 225, 240, 255}, filter_label);
@@ -909,7 +909,7 @@ g_tab = (AppTab)((g_tab + 2) % 3);
 g_tab = (AppTab)((g_tab + 1) % 3);
 }
 if (g_tab == TAB_CATALOG) {
-std::lock_guardstd::mutex lk(g_net_mtx);
+std::lock_guard<std::mutex> lk(g_net_mtx);
 int total = (int)g_filtered_indices.size();
 if (total > 0) {
 if ((pressed & SCE_CTRL_RIGHT) && g_selected_idx + 1 < total) g_selected_idx++;
