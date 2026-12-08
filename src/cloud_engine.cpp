@@ -482,18 +482,18 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 }
             }
 
-    if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
-             while (!zone_url.empty() && zone_url.back() == '/') zone_url.pop_back();
-             active_host = zone_url;
-             active_base_url = active_host + "/v2/session";
-         }
-     }
+                if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
+                while (!zone_url.empty() && zone_url.back() == '/') zone_url.pop_back();
+                active_host = zone_url;
+                active_base_url = active_host + "/v2/session";
+            }
+        }
 
-     if (active_host.find("prod.cloudmatch") != std::string::npos ||
-         active_host.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
-         active_host = "https://us-florida.cloudmatchbeta.nvidiagrid.net";
-         active_base_url = active_host + "/v2/session";
-     }
+        if (active_host.find("prod.cloudmatch") != std::string::npos ||
+            active_host.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
+            active_host = "https://nvidiagrid.net";
+            active_base_url = active_host + "/v2/session";
+        }
 
 
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
