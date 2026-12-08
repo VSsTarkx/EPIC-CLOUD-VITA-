@@ -569,7 +569,7 @@ if (!next_path.empty() && next_path[0] == '/') {
 poll_base_url = active_host + next_path;
 }
 std::string conn_ip = "";
-std::string ci_key = ""connectionInfo"";
+std::string ci_key = "\"connectionInfo\"";
 size_t ci_pos = poll_res.find(ci_key);
 if (ci_pos != std::string::npos) {
 std::string ci_sub = poll_res.substr(ci_pos);
@@ -603,7 +603,7 @@ sceKernelDelayThread(2000 * 1000);
 }
 }
 } else {
-std::string body = "{"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]}";
+std::string body = std::string(R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})");
 std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
 std::string xcloud_url = "xboxlive.com";
 std::string res = http_json_call(xcloud_url, "POST", body, auth);
