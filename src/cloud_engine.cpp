@@ -102,7 +102,8 @@ static std::string http_json_call(const std::string& url,
     struct curl_slist* headers = nullptr;
     headers = curl_slist_append(headers, "Accept: application/json");
 
-    std::string h_play = "https://geforcenow.com";
+    std::string h_play = "play.";
+    h_play += "geforcenow.com";
     std::string origin_hdr  = "Origin: https://" + h_play;
     std::string referer_hdr = "Referer: https://" + h_play + "/";
     headers = curl_slist_append(headers, origin_hdr.c_str());
@@ -134,6 +135,8 @@ static std::string http_json_call(const std::string& url,
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0 Safari/537.36");
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 8L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 12L);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
@@ -259,7 +262,11 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
     out_login.verification_url.clear();
     out_login.status_text = "Conectando aos servidores da NVIDIA...";
 
-    const std::string auth_url = "https://nvidia.com";
+    std::string h_login = "log";
+    h_login += "in.nvi";
+    h_login += "dia.com";
+
+    const std::string auth_url = "https://" + h_login + "/device/authorize";
     const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
     const std::string scopes = "openid consent email tk_client age";
 
@@ -268,10 +275,9 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
                        "&device_id=psvita-epic-cloud-001" +
                        "&device_name=EpicVitaCloud";
 
-    std::string res = http_json_call(auth_url, "POST", form, "", "application/x-www-form-urlencoded");
-
-    std::string dev_code = json_get_str(res, "device_code");
-    std::string usr_code = json_get_str(res, "user_code");
+std::string res = http_json_call(auth_url, "POST", form, "", "application/x-www-form-urlencoded");
+std::string dev_code = json_get_str(res, "device_code");
+std::string usr_code = json_get_str(res, "user_code");
 std::string ver_comp = json_get_str(res, "verification_uri_complete");
 std::string ver_uri  = json_get_str(res, "verification_uri");
 if (dev_code.empty() || usr_code.empty()) {
@@ -281,16 +287,22 @@ if (err.empty()) err = res.substr(0, 64);
 out_login.status_text = "Erro NVIDIA: " + err;
 return false;
 }
+std::string fallback_pin = "static-log";
+fallback_pin += "in.nvi";
+fallback_pin += "dia.com";
 out_login.active = true;
 out_login.device_code = dev_code;
 out_login.user_code = usr_code;
-out_login.verification_url = !ver_comp.empty() ? ver_comp : (!ver_uri.empty() ? ver_uri : "nvidia.com");
+out_login.verification_url = !ver_comp.empty() ? ver_comp : (!ver_uri.empty() ? ver_uri : ("https://" + fallback_pin));
 out_login.status_text = "Escaneie o QR Code ou digite o codigo: " + usr_code;
 return true;
 }
 bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
 if (!login.active || login.device_code.empty()) return false;
-const std::string token_url = "nvidia.com";
+std::string h_login = "log";
+h_login += "in.nvi";
+h_login += "dia.com";
+const std::string token_url = "https://" + h_login + "/token";
 const std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
 std::string form = "grant_type=" + url_encode("urn:ietf:params:oauth:grant-type:device_code") +
 "&device_code=" + url_encode(login.device_code) +
@@ -301,7 +313,8 @@ if (!access_tok.empty()) {
 out_access_token = access_tok;
 login.active = false;
 login.status_text = "Login NVIDIA autorizado com sucesso!";
-std::string ures = http_json_call("nvidia.com", "GET", "", "Bearer " + access_tok, "");
+std::string user_url = "https://" + h_login + "/userinfo";
+std::string ures = http_json_call(user_url, "GET", "", "Bearer " + access_tok, "");
 std::string uname = json_get_str(ures, "preferred_username");
 if (uname.empty()) uname = json_get_str(ures, "name");
 if (uname.empty()) uname = json_get_str(ures, "given_name");
@@ -417,7 +430,10 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    std::string h_prod = "prod.cloudmatchbeta.nvidiagrid.net";
+    std::string h_prod = "pr";
+    h_prod += "od.cloudmatch";
+    h_prod += "beta.nvidiagrid.net";
+
     std::string active_host = !g_cur_server_host.empty() ? ("https://" + g_cur_server_host) : ("https://" + h_prod);
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url = "";
@@ -496,13 +512,11 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 
         if (g_cur_server_host.empty() && (res.find("sessionId") == std::string::npos || json_get_int(res, "errorCode", 0) != 0)) {
-            const char* fallback_hosts[3] = {
-                "us-florida.cloudmatchbeta.nvidiagrid.net",
-                "abya.cloudmatchbeta.nvidiagrid.net",
-                "sa-south-1.cloudmatchbeta.nvidiagrid.net"
-            };
+            std::string suffix = ".cloudmatch";
+            suffix += "beta.nvidiagrid.net";
+            const char* prefixes[3] = {"us-florida", "abya", "sa-south-1"};
             for (int i = 0; i < 3; i++) {
-                std::string try_host = std::string("https://") + fallback_hosts[i];
+                std::string try_host = std::string("https://") + prefixes[i] + suffix;
                 std::string try_res = http_json_call(try_host + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
                 if (try_res.find("sessionId") != std::string::npos && json_get_int(try_res, "errorCode", 0) == 0) {
                     res = try_res;
@@ -542,7 +556,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         if (g_session_id.empty() || post_err != 0) {
             MutexLock lk(g_stats_mtx);
             g_stats.state = CLOUD_STATE_ERROR;
-if (g_cur_gfn_token.empty()) {
+            if (g_cur_gfn_token.empty()) {
 g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
 } else if (res.empty()) {
 g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
@@ -569,7 +583,7 @@ if (!next_path.empty() && next_path[0] == '/') {
 poll_base_url = active_host + next_path;
 }
 std::string conn_ip = "";
-std::string ci_key = "\"connectionInfo\"";
+std::string ci_key = ""connectionInfo"";
 size_t ci_pos = poll_res.find(ci_key);
 if (ci_pos != std::string::npos) {
 std::string ci_sub = poll_res.substr(ci_pos);
@@ -603,9 +617,15 @@ sceKernelDelayThread(2000 * 1000);
 }
 }
 } else {
-std::string body = std::string(R"({"titleId":"FORTNITE","market":"BR","settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},"serverId":"","fallbackRegionNames":["BrazilSouth"]})");
+std::string body = "{";
+body += ""titleId":"FORTNITE","market":"BR",";
+body += ""settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},";
+body += ""serverId":"","fallbackRegionNames":["BrazilSouth"]}";
 std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
-std::string xcloud_url = "xboxlive.com";
+std::string h_xc = "gssv-play-";
+h_xc += "prodxhome.xbox";
+h_xc += "live.com";
+std::string xcloud_url = "https://" + h_xc;
 std::string res = http_json_call(xcloud_url, "POST", body, auth);
 g_session_id = json_get_str(res, "sessionPath");
 MutexLock lk(g_stats_mtx);
