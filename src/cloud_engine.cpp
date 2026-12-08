@@ -338,41 +338,49 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    const std::string gfn_sa_host   = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net";
-    const std::string gfn_prod_host = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
-    const std::string gfn_sa_url    = gfn_sa_host + "/v2/session";
-    const std::string gfn_prod_url  = gfn_prod_host + "/v2/session";
-    std::string active_host         = gfn_sa_host;
-    std::string active_base_url     = gfn_sa_url;
-    std::string poll_base_url       = "";
+    const char* gfn_hosts[] = {
+        "https://nvidiagrid.net",
+        "https://nvidiagrid.net",
+        "https://nvidiagrid.net"
+    };
+    std::string active_host     = gfn_hosts[0];
+    std::string active_base_url = active_host + "/v2/session";
+    std::string poll_base_url   = "";
 
     if (g_cur_provider == "GeForce NOW") {
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
-        std::string payload = std::string(R"({"sessionRequestData":{"appId":")") + gfn_app_id +
-            R"(","internalTitle":")" + g_cur_title +
+        std::string payload = std::string(R"({"sessionRequestData":{"appId":)") + gfn_app_id +
+            R"(,"internalTitle":")" + g_cur_title +
             R"(","availableSupportedControllers":[1],"networkTestSessionId":"vita-cloud-01","parentSessionId":null,"clientIdentification":"GFN-PC","deviceHashId":"psvita-epic-cloud-001","clientVersion":"30.0","sdkVersion":"1.0","streamerVersion":1,"clientPlatformName":"windows","clientRequestMonitorSettings":[{"widthInPixels":1280,"heightInPixels":720,"framesPerSecond":60,"displayData":null}],"useOps":true,"audioMode":2,"metaData":[{"key":"SubSessionId","value":"epic-)" +
             g_cur_app_name +
-            R"("}],"sdrSettings":null,"surroundAudioInfo":null,"remoteControllersBitmap":1,"clientTimezoneOffset":-10800,"enhancedStreamMode":1,"appLaunchMode":1,"secureRTSPSupported":false,"partnerCustomData":"epic:)" +
-            g_cur_app_name + R"("}})";
+            R"("}],"sdrSettings":null,"surroundAudioInfo":null,"remoteControllersBitmap":1,"clientTimezoneOffset":-10800,"enhancedStreamMode":1,"appLaunchMode":1,"secureRTSPSupported":false,"partnerCustomData":null}})";
 
         std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
-        std::string res = http_json_call(gfn_sa_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+        std::string res = "";
 
-        if (res.find("sessionId") == std::string::npos) {
-            std::string prod_res = http_json_call(gfn_prod_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
-            if (!prod_res.empty() && (prod_res.find("sessionId") != std::string::npos || res.find("CURL_ERR") != std::string::npos)) {
-                res = prod_res;
-                active_host = gfn_prod_host;
-                active_base_url = gfn_prod_url;
+        for (int i = 0; i < 3; i++) {
+            std::string h = gfn_hosts[i];
+            std::string url = h + "/v2/session?keyboardLayout=pt-BR&languageCode=pt_BR";
+            std::string try_res = http_json_call(url, "POST", payload, auth);
+            int err_c = json_get_int(try_res, "errorCode", -1);
+            if (try_res.find("sessionId") != std::string::npos && err_c == 0) {
+                res = try_res;
+                active_host = h;
+                active_base_url = h + "/v2/session";
+                break;
+            }
+            if (res.empty() || try_res.find("CURL_ERR") == std::string::npos) {
+                res = try_res;
             }
         }
 
-                SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+        SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (post_fd >= 0) {
             sceIoWrite(post_fd, res.c_str(), res.size());
             sceIoClose(post_fd);
         }
 
+        int post_err         = json_get_int(res, "errorCode", 0);
         g_session_id         = json_get_str(res, "sessionId");
         std::string res_path = json_get_str(res, "resourcePath");
         std::string srv_ip   = json_get_str(res, "serverIp");
@@ -392,8 +400,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             poll_base_url = active_base_url + "/" + g_session_id;
         }
 
-
-        if (g_session_id.empty()) {
+        if (g_session_id.empty() || post_err != 0) {
             MutexLock lk(g_stats_mtx);
             g_stats.state = CLOUD_STATE_ERROR;
             if (g_cur_gfn_token.empty()) {
@@ -404,7 +411,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 std::string err_desc = json_get_str(res, "description");
                 if (err_desc.empty()) err_desc = json_get_str(res, "statusDescription");
                 if (err_desc.empty()) err_desc = res.substr(0, 72);
-                g_stats.status_text = "ABYA: " + err_desc;
+                g_stats.status_text = "ABYA POST: " + err_desc;
             }
         } else {
             while (g_worker_running) {
@@ -485,24 +492,23 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         sceNetSetsockopt(g_udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
     }
 
-    SceNetSockaddrIn remote_addr;
-    memset(&remote_addr, 0, sizeof(remote_addr));
-    remote_addr.sin_len = sizeof(remote_addr);
-    remote_addr.sin_family = SCE_NET_AF_INET;
-    remote_addr.sin_port = sceNetHtons(g_server_port > 0 ? g_server_port : 47998);
-    if (!g_server_ip.empty()) {
-        sceNetInetPton(SCE_NET_AF_INET, g_server_ip.c_str(), &remote_addr.sin_addr);
-    }
-
-    uint8_t rx_buf[2048];
-    uint8_t input_pkt[32];
-    uint32_t tick = 0;
-    while (g_worker_running) {
-        tick++;
-        bool has_remote = (!g_server_ip.empty() && g_udp_sock >= 0);
-        if (has_remote) {
-            size_t pkt_len = 0;
-            build_vita_input_packet(input_pkt, pkt_len);
+SceNetSockaddrIn remote_addr;
+memset(&remote_addr, 0, sizeof(remote_addr));
+remote_addr.sin_len = sizeof(remote_addr);
+remote_addr.sin_family = SCE_NET_AF_INET;
+remote_addr.sin_port = sceNetHtons(g_server_port > 0 ? g_server_port : 47998);
+if (!g_server_ip.empty()) {
+sceNetInetPton(SCE_NET_AF_INET, g_server_ip.c_str(), &remote_addr.sin_addr);
+}
+uint8_t rx_buf[2048];
+uint8_t input_pkt[32];
+uint32_t tick = 0;
+while (g_worker_running) {
+tick++;
+bool has_remote = (!g_server_ip.empty() && g_udp_sock >= 0);
+if (has_remote) {
+size_t pkt_len = 0;
+build_vita_input_packet(input_pkt, pkt_len);
 sceNetSendto(g_udp_sock, input_pkt, pkt_len, 0, (SceNetSockaddr*)&remote_addr, sizeof(remote_addr));
 SceNetSockaddrIn from_addr;
 unsigned int from_len = sizeof(from_addr);
