@@ -46,6 +46,7 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
 
 // Inicia sessao real na nuvem (GeForce NOW para biblioteca Epic ou xCloud para Fortnite)
 bool cloud_session_start(const std::string& provider,
+                         const std::string& server_host,
                          const std::string& app_name,
                          const std::string& game_title,
                          const std::string& epic_token,
