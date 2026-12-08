@@ -275,7 +275,7 @@ bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
 
     std::string res = http_json_call(auth_url, "POST", form, "", "application/x-www-form-urlencoded");
 
-std::string dev_code = json_get_str(res, "device_code");
+    std::string dev_code = json_get_str(res, "device_code");
 std::string usr_code = json_get_str(res, "user_code");
 std::string ver_comp = json_get_str(res, "verification_uri_complete");
 std::string ver_uri  = json_get_str(res, "verification_uri");
