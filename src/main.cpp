@@ -410,7 +410,7 @@ g_status_msg = "Atualizando catalogo oficial GeForce NOW...";
 std::string cat_url = std::string("https://") + "static.nvidiagrid.net/supported-public-game-list/locales/gfnpc-pt-BR.json";
 std::string json = vita_https_request(cat_url, "GET", "", "", "");
 if (json.size() > 1000) {
-std::vector loaded;
+std::vector<GameItem> loaded;
 // Mantem Fortnite/xCloud no topo
 loaded.push_back({"FortniteCloud", "FORTNITE (XCLOUD)", "Sem Fila Free", "Xbox Cloud", {16, 124, 16, 255}, {10, 64, 10, 255}, true});
 const Color4 palette[5][2] = {
