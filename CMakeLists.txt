@@ -11,18 +11,11 @@ set(VITA_VERSION  "02.00")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon -Wno-narrowing")
 
 include_directories(src)
-
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-q,--no-rosegment,-z,max-page-size=0x10000")
 add_executable(${PROJECT_NAME}
   src/main.cpp
   src/cloud_engine.cpp
   src/qrcodegen.cpp
-)
-
-target_link_options(${PROJECT_NAME} PRIVATE
-  -Wl,--no-rosegment
-  -Wl,-z,separate-code
-  -Wl,-z,max-page-size=0x10000
-  -Wl,-z,common-page-size=0x10000
 )
 
 target_link_libraries(${PROJECT_NAME}
