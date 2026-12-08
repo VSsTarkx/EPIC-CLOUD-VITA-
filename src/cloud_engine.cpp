@@ -583,7 +583,7 @@ if (!next_path.empty() && next_path[0] == '/') {
 poll_base_url = active_host + next_path;
 }
 std::string conn_ip = "";
-std::string ci_key = ""connectionInfo"";
+std::string ci_key = std::string(1, '"') + "connectionInfo" + std::string(1, '"');
 size_t ci_pos = poll_res.find(ci_key);
 if (ci_pos != std::string::npos) {
 std::string ci_sub = poll_res.substr(ci_pos);
@@ -617,10 +617,12 @@ sceKernelDelayThread(2000 * 1000);
 }
 }
 } else {
+char q = '"';
 std::string body = "{";
-body += ""titleId":"FORTNITE","market":"BR",";
-body += ""settings":{"nanoVersion":"V3;WebrtcTransport.dll","enableTextToSpeech":false,"locale":"pt-BR","useIceConnection":true,"timezoneOffsetMinutes":-180},";
-body += ""serverId":"","fallbackRegionNames":["BrazilSouth"]}";
+body += std::string(1, q) + "titleId" + q + ":" + q + "FORTNITE" + q + ",";
+body += std::string(1, q) + "market" + q + ":" + q + "BR" + q + ",";
+body += std::string(1, q) + "settings" + q + ":{" + q + "nanoVersion" + q + ":" + q + "V3;WebrtcTransport.dll" + q + "," + q + "enableTextToSpeech" + q + ":false," + q + "locale" + q + ":" + q + "pt-BR" + q + "," + q + "useIceConnection" + q + ":true," + q + "timezoneOffsetMinutes" + q + ":-180},";
+body += std::string(1, q) + "serverId" + q + ":" + q + q + "," + q + "fallbackRegionNames" + q + ":[" + q + "BrazilSouth" + q + "]}";
 std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
 std::string h_xc = "gssv-play-";
 h_xc += "prodxhome.xbox";
