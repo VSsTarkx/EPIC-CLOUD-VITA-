@@ -545,7 +545,7 @@ if (!next_path.empty() && next_path[0] == '/') {
 poll_base_url = active_host + next_path;
 }
 std::string conn_ip = "";
-size_t ci_pos = poll_res.find(""connectionInfo"");
+size_t ci_pos = poll_res.find("\"connectionInfo\"");
 if (ci_pos != std::string::npos) {
 std::string ci_sub = poll_res.substr(ci_pos);
 conn_ip = json_get_str(ci_sub, "ip");
