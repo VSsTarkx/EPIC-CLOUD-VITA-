@@ -454,9 +454,9 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
     std::string active_host = !g_cur_server_host.empty() ? ("https://" + g_cur_server_host) : ("https://" + h_prod);
     if (active_host == "https://nvidiagrid.net" || active_host == "http://nvidiagrid.net") {
-    active_host = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
+        active_host = "https://" + h_prod;
     }
-    
+
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url = "";
 
@@ -474,27 +474,11 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             std::string zone_url = json_get_str(info_res, "serverUrl");
             if (zone_url.empty()) zone_url = json_get_str(info_res, "url");
 
-            if (zone_url.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
-                if (info_res.find("sa-south-1") != std::string::npos || info_res.find("ABYA") != std::string::npos) {
-                    zone_url = std::string("https://us-florida.") + "cloudmatchbeta.nvidiagrid.net";
-                } else if (info_res.find("us-florida") != std::string::npos || info_res.find("Florida") != std::string::npos) {
-                    zone_url = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
-                } else if (info_res.find("us-east") != std::string::npos) {
-                    zone_url = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
-                }
-            }
-
             if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
                 while (!zone_url.empty() && zone_url.back() == '/') zone_url.pop_back();
                 active_host = zone_url;
                 active_base_url = active_host + "/v2/session";
             }
-        }
-
-        if (active_host.find("prod.cloudmatch") != std::string::npos ||
-            active_host.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
-            active_host = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
-            active_base_url = active_host + "/v2/session";
         }
 
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
@@ -571,20 +555,21 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         } else if (!res_path.empty() && res_path.find("http") == 0) {
             poll_base_url = res_path;
         } else if (!res_path.empty() && res_path[0] == '/') {
-poll_base_url = active_host + res_path;
-} else {
-poll_base_url = active_base_url + "/" + g_session_id;
-}
-if (g_session_id.empty() || post_err != 0 || (post_status_code != 1 && post_status_code != 2 && post_status_code != 3)) {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_ERROR;
-if (g_cur_gfn_token.empty()) {
-g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
-} else if (res.empty()) {
-g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
-} else {
-std::string err_desc = json_get_str(res, "statusDescription");
-if (err_desc.empty()) err_desc = json_get_str(res, "description");
+            poll_base_url = active_host + res_path;
+        } else {
+            poll_base_url = active_base_url + "/" + g_session_id;
+        }
+
+        if (g_session_id.empty() || post_err != 0 || (post_status_code != 1 && post_status_code != 2 && post_status_code != 3)) {
+            MutexLock lk(g_stats_mtx);
+            g_stats.state = CLOUD_STATE_ERROR;
+            if (g_cur_gfn_token.empty()) {
+                g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
+            } else if (res.empty()) {
+                g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
+            } else {
+                std::string err_desc = json_get_str(res, "statusDescription");
+                if (err_desc.empty()) err_desc = json_get_str(res, "description");
 if (err_desc.empty()) err_desc = res.substr(0, 72);
 g_stats.status_text = "GFN: " + err_desc;
 }
