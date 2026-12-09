@@ -453,6 +453,10 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     h_prod += "beta.nvidiagrid.net";
 
     std::string active_host = !g_cur_server_host.empty() ? ("https://" + g_cur_server_host) : ("https://" + h_prod);
+    if (active_host == "https://nvidiagrid.net" || active_host == "http://nvidiagrid.net") {
+    active_host = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
+    }
+    
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url = "";
 
@@ -472,11 +476,11 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
             if (zone_url.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
                 if (info_res.find("sa-south-1") != std::string::npos || info_res.find("ABYA") != std::string::npos) {
-                    zone_url = "https://nvidiagrid.net";
+                    zone_url = std::string("https://us-florida.") + "cloudmatchbeta.nvidiagrid.net";
                 } else if (info_res.find("us-florida") != std::string::npos || info_res.find("Florida") != std::string::npos) {
-                    zone_url = "https://nvidiagrid.net";
+                    zone_url = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
                 } else if (info_res.find("us-east") != std::string::npos) {
-                    zone_url = "https://nvidiagrid.net";
+                    zone_url = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
                 }
             }
 
@@ -489,7 +493,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
         if (active_host.find("prod.cloudmatch") != std::string::npos ||
             active_host.find("cloudmatchbeta.nvidiagrid.net") == std::string::npos) {
-            active_host = "https://nvidiagrid.net";
+            active_host = std::string("https://sa-south-1.") + "cloudmatchbeta.nvidiagrid.net";
             active_base_url = active_host + "/v2/session";
         }
 
