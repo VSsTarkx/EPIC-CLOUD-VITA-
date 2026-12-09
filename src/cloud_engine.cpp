@@ -541,7 +541,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     h_prod += "od.cloudmatch";
     h_prod += "beta.nvidiagrid.net";
 
-    std::string chosen_host = !g_cur_server_host.empty() ? g_cur_server_host : g_abya_stream_host;
+       std::string chosen_host = !g_cur_server_host.empty() ? g_cur_server_host : g_abya_stream_host;
     std::string active_host = !chosen_host.empty() ? ("https://" + chosen_host) : ("https://" + h_prod);
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url = "";
@@ -549,7 +549,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     if (g_cur_provider == "GeForce NOW") {
         std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
 
-        if (!auth.empty() && chosen_host.empty()) {
+        if (!auth.empty()) {
             std::string info_res = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
             SceUID info_fd = sceIoOpen("ux0:data/EpicVitaCloud/server_info.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
             if (info_fd >= 0) {
