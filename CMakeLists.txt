@@ -9,7 +9,7 @@ set(VITA_TITLEID  "EPICVITA1")
 set(VITA_VERSION  "02.00")
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon -Wno-narrowing")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-q,--omagic")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-q,-z,max-page-size=0x1000,--no-rosegment")
 
 include_directories(src)
 
@@ -21,7 +21,8 @@ add_executable(${PROJECT_NAME}
 
 target_link_options(${PROJECT_NAME} PRIVATE
   -Wl,-q
-  -Wl,--omagic
+  -Wl,-z,max-page-size=0x1000
+  -Wl,--no-rosegment
 )
 
 target_link_libraries(${PROJECT_NAME}
