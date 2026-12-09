@@ -16,7 +16,9 @@ include_directories(src)
 add_executable(${PROJECT_NAME}
   src/main.cpp
   src/cloud_engine.cpp
+  src/media_decoder.cpp
   src/qrcodegen.cpp
+ 
 )
 
 target_link_libraries(${PROJECT_NAME}
