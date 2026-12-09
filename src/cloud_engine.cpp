@@ -567,7 +567,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         if (gfn_app_id.empty() || gfn_app_id == "0") gfn_app_id = "100083111";
         std::string dev_uuid = get_vita_device_uuid();
 
-        std::string q = "\"";
+                std::string q = "\"";
         std::string payload = "{" + q + "sessionRequestData" + q + ":{"
             + q + "appId" + q + ":" + gfn_app_id + ","
             + q + "internalTitle" + q + ":null,"
@@ -590,6 +590,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 + q + "dpi" + q + ":0,"
                 + q + "sdrHdrMode" + q + ":0"
             + "}],"
+            + q + "clientDisplayHdrCapabilities" + q + ":null,"
             + q + "useOps" + q + ":true,"
             + q + "audioMode" + q + ":2,"
             + q + "metaData" + q + ":["
@@ -603,10 +604,14 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "clientTimezoneOffset" + q + ":-10800,"
             + q + "enhancedStreamMode" + q + ":1,"
             + q + "appLaunchMode" + q + ":1,"
+            + q + "launchSource" + q + ":" + q + "External" + q + ","
+            + q + "gameAccountId" + q + ":null,"
+            + q + "virtualMouseMode" + q + ":0,"
             + q + "secureRTSPSupported" + q + ":true,"
             + q + "accountLinked" + q + ":true,"
             + q + "partnerCustomData" + q + ":" + q + q
         + "}}";
+
 
         SceUID req_fd = sceIoOpen("ux0:data/EpicVitaCloud/req_payload.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (req_fd >= 0) {
