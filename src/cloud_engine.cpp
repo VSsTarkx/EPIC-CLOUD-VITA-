@@ -601,9 +601,222 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
         std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 
-        SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+                SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (post_fd >= 0) {
             sceIoWrite(post_fd, res.c_str(), res.size());
+            sceIoClose(post_fd);
+        }
+
+        int post_err         = json_get_int(res, "errorCode", 0);
+        int post_status_code = json_get_int(res, "statusCode", 1);
+        g_session_id         = json_get_str(res, "sessionId");
+        std::string res_path = json_get_str(res, "resourcePath");
+        std::string srv_ip   = json_get_str(res, "serverIp");
+        std::string sig_url  = json_get_str(res, "signalingUrl");
+        g_server_port        = json_get_int(res, "port", 47998);
+        int q_pos            = json_get_int(res, "queuePosition", 0);
+
+        if (!sig_url.empty() && sig_url.find("http") == 0) {
+            poll_base_url = sig_url;
+        } else if (!srv_ip.empty() && !res_path.empty()) {
+            poll_base_url = std::string("https://") + srv_ip + res_path;
+        } else if (!res_path.empty() && res_path.find("http") == 0) {
+            poll_base_url = res_path;
+        } else if (!res_path.empty() && res_path[0] == '/') {
+            poll_base_url = active_host + res_path;
+        } else {
+            poll_base_url = active_base_url + "/" + g_session_id;
+        }
+
+        if (g_session_id.empty() || post_err != 0 || (post_status_code != 1 && post_status_code != 2 && post_status_code != 3)) {
+            MutexLock lk(g_stats_mtx);
+            g_stats.state = CLOUD_STATE_ERROR;
+            if (g_cur_gfn_token.empty()) {
+                g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
+            } else if (res.empty()) {
+                g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
+            } else {
+                std::string err_desc = json_get_str(res, "statusDescription");
+                if (err_desc.empty()) err_desc = json_get_str(res, "description");
+                if (err_desc.empty()) err_desc = res.substr(0, 72);
+                g_stats.status_text = "GFN: " + err_desc;
+            }
+        } else {
+            while (g_worker_running) {
+                std::string poll_res = http_json_call(poll_base_url, "GET", "", auth);
+                SceUID dbg_fd = sceIoOpen("ux0:data/EpicVitaCloud/last_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+                if (dbg_fd >= 0) {
+                    sceIoWrite(dbg_fd, poll_res.c_str(), poll_res.size());
+                    sceIoClose(dbg_fd);
+                }
+                int status_code       = json_get_int(poll_res, "status", 0);
+                int queue_pos         = json_get_int(poll_res, "queuePosition", q_pos);
+                int step_num          = json_get_int(poll_res, "seatSetupStep", 0);
+                std::string err_desc  = json_get_str(poll_res, "statusDescription");
+                std::string next_path = json_get_str(poll_res, "resourcePath");
+                if (!next_path.empty() && next_path[0] == '/') {
+                    poll_base_url = active_host + next_path;
+                }
+                std::string conn_ip = "";
+                std::string ci_key = std::string(1, '"') + "connectionInfo" + std::string(1, '"');
+                size_t ci_pos = poll_res.find(ci_key);
+                if (ci_pos != std::string::npos) {
+                    std::string ci_sub = poll_res.substr(ci_pos);
+                    conn_ip = json_get_str(ci_sub, "ip");
+                    if (conn_ip.empty()) conn_ip = json_get_str(ci_sub, "serverIp");
+                    int c_port = json_get_int(ci_sub, "port", 0);
+                    if (c_port > 0) g_server_port = c_port;
+                }
+                if (!conn_ip.empty() && conn_ip != "0.0.0.0") {
+                    g_server_ip = conn_ip;
+                }
+                if (!err_desc.empty() && err_desc != "SUCCESS") {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_ERROR;
+                    g_stats.status_text = "GFN ERRO: " + err_desc.substr(0, 52);
+                    break;
+                }
+                bool is_ready = (!g_server_ip.empty() || status_code == 2 || status_code == 3);
+                if (is_ready) {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_STREAMING;
+                    g_stats.status_text = "RTX GFN PRONTA! IP: " + g_server_ip + ":" + std::to_string(g_server_port);
+                    break;
+                } else {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_IN_QUEUE;
+                    g_stats.queue_position = queue_pos;
+                    g_stats.status_text = "Fila GFN (Pos: " + std::to_string(queue_pos) + " | Step: " + std::to_string(step_num) + ")";
+                }
+                sceKernelDelayThread(2000 * 1000);
+            }
+        }
+    } else {
+        char q = '"';
+        std::string body = "{";
+        body += std::string(1, q) + "titleId" + q + ":" + q + "FORTNITE" + q + ",";
+        body += std::string(1, q) + "market" + q + ":" + q + "BR" + q + ",";
+        body += std::string(1, q) + "settings" + q + ":{" + q + "nanoVersion" + q + ":" + q + "V3;WebrtcTransport.dll" + q + "," + q + "enableTextToSpeech" + q + ":false," + q + "locale" + q + ":" + q + "pt-BR" + q + "," + q + "useIceConnection" + q + ":true," + q + "timezoneOffsetMinutes" + q + ":-180},";
+        body += std::string(1, q) + "serverId" + q + ":" + q + q + "," + q + "fallbackRegionNames" + q + ":[" + q + "BrazilSouth" + q + "]}";
+        std::string auth = g_cur_gfn_token.empty() ? "" : ("Bearer " + g_cur_gfn_token);
+        std::string h_xc = "gssv-play-";
+        h_xc += "prodxhome.xbox";
+        h_xc += "live.com";
+        std::string xcloud_url = "https://" + h_xc;
+        std::string res = http_json_call(xcloud_url, "POST", body, auth);
+        g_session_id = json_get_str(res, "sessionPath");
+        MutexLock lk(g_stats_mtx);
+        if (g_session_id.empty() && g_cur_gfn_token.empty()) {
+            g_stats.state = CLOUD_STATE_ERROR;
+            g_stats.status_text = "Faca login na conta na aba CONTA.";
+        } else {
+            g_stats.state = CLOUD_STATE_STREAMING;
+            g_stats.status_text = "Sessao xCloud ativa para " + g_cur_title + "!";
+        }
+    }
+
+    g_udp_sock = sceNetSocket("CloudMediaUDP", SCE_NET_AF_INET, SCE_NET_SOCK_DGRAM, SCE_NET_IPPROTO_UDP);
+    int nonblock = 1;
+    if (g_udp_sock >= 0) {
+        sceNetSetsockopt(g_udp_sock, SCE_NET_SOL_SOCKET, SCE_NET_SO_NBIO, &nonblock, sizeof(nonblock));
+    }
+    SceNetSockaddrIn remote_addr;
+    memset(&remote_addr, 0, sizeof(remote_addr));
+    remote_addr.sin_len = sizeof(remote_addr);
+    remote_addr.sin_family = SCE_NET_AF_INET;
+    remote_addr.sin_port = sceNetHtons(g_server_port > 0 ? g_server_port : 47998);
+    if (!g_server_ip.empty()) {
+        sceNetInetPton(SCE_NET_AF_INET, g_server_ip.c_str(), &remote_addr.sin_addr);
+    }
+
+    uint8_t rx_buf[2048];
+    uint8_t input_pkt[32];
+    uint32_t tick = 0;
+    while (g_worker_running) {
+        tick++;
+        bool has_remote = (!g_server_ip.empty() && g_udp_sock >= 0);
+        if (has_remote) {
+            size_t pkt_len = 0;
+            build_vita_input_packet(input_pkt, pkt_len);
+            sceNetSendto(g_udp_sock, input_pkt, pkt_len, 0, (SceNetSockaddr*)&remote_addr, sizeof(remote_addr));
+            SceNetSockaddrIn from_addr;
+            unsigned int from_len = sizeof(from_addr);
+            int rlen = sceNetRecvfrom(g_udp_sock, rx_buf, sizeof(rx_buf), 0, (SceNetSockaddr*)&from_addr, &from_len);
+            if (rlen > 12) {
+                decode_incoming_media_packet(rx_buf, rlen);
+                MutexLock lk(g_stats_mtx);
+                g_stats.packets_received++;
+                g_stats.frames_decoded = g_stats.packets_received / 8;
+            }
+        }
+        render_stream_telemetry_overlay(tick, has_remote);
+        sceKernelDelayThread(16666);
+    }
+
+    if (g_udp_sock >= 0) {
+        sceNetSocketClose(g_udp_sock);
+        g_udp_sock = -1;
+    }
+    if (!g_session_id.empty() && g_cur_provider == "GeForce NOW") {
+        std::string auth = g_cur_gfn_token.empty() ? "" : ("GFNJWT " + g_cur_gfn_token);
+        std::string del_url = !poll_base_url.empty() ? poll_base_url : (active_base_url + "/" + g_session_id);
+        http_json_call(del_url, "DELETE", "", auth);
+        g_session_id.clear();
+    }
+    return sceKernelExitDeleteThread(0);
+}
+
+bool cloud_session_start(const std::string& provider,
+                         const std::string& server_host,
+                         const std::string& app_name,
+                         const std::string& game_title,
+                         const std::string& epic_token,
+                         const std::string& gfn_token,
+                         int target_bitrate_kbps) {
+    cloud_session_stop();
+    g_cur_provider         = provider;
+    g_cur_server_host      = server_host;
+    g_cur_app_name         = app_name;
+    g_cur_title            = game_title;
+    g_cur_epic_token       = epic_token;
+    g_cur_gfn_token        = gfn_token;
+    g_has_real_video_frame = false;
+    g_server_ip.clear();
+    g_session_id.clear();
+    {
+        MutexLock lk(g_stats_mtx);
+        g_stats.bitrate_kbps = target_bitrate_kbps;
+        g_stats.state = CLOUD_STATE_REQUESTING_SESSION;
+        g_stats.status_text = "Iniciando conexao com " + provider + "...";
+    }
+    g_worker_running = true;
+    g_worker_thid = sceKernelCreateThread("CloudStreamWorker", cloud_worker_thread, 0x10000100, 0x20000, 0, 0, nullptr);
+    if (g_worker_thid >= 0) {
+        sceKernelStartThread(g_worker_thid, 0, nullptr);
+        return true;
+    }
+    g_worker_running = false;
+    return false;
+}
+
+void cloud_session_update(const SceCtrlData& pad, bool touch_rear_triggers) {
+    MutexLock lk(g_input_mtx);
+    g_latest_pad = pad;
+g_latest_rear_touch = touch_rear_triggers;
+}
+void cloud_session_render_video() {
+if (g_video_tex == 0) return;
+{
+MutexLock lk(g_frame_mtx);
+if (g_frame_dirty) {
+glBindTexture(GL_TEXTURE_2D, g_video_tex);
+glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, STREAM_W, STREAM_H, GL_RGBA, GL_UNSIGNED_BYTE, g_frame_rgba.data());
+g_frame_dirty = false;
+}
+}
+glEnable(GL_TEXTURE_2D);
+glBindTexture(GL_TEXTURE_2D, g_video_tex);
+glColor4ub(255, 255, 255, 255);
 glBegin(GL_QUADS);
 glTexCoord2f(0.0f, 0.0f); glVertex2f(0.0f, 0.0f);
 glTexCoord2f(1.0f, 0.0f); glVertex2f((float)VITA_W, 0.0f);
