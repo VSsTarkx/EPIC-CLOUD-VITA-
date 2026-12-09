@@ -64,6 +64,7 @@ static int g_server_port = 47998;
 static int g_udp_sock = -1;
 static int g_audio_port = -1;
 static OpusDecoder* g_opus_dec = nullptr;
+static MediaDecoder g_media_decoder;
 
 static SceCtrlData g_latest_pad;
 static bool g_latest_rear_touch = true;
@@ -285,7 +286,8 @@ bool cloud_engine_init() {
     g_stats.bitrate_kbps = 10000;
 g_stats.status_text = "Aguardando sessao...";
 curl_global_init(CURL_GLOBAL_DEFAULT);
-init_audio_pipeline();
+//init_audio_pipeline();
+g_media_decoder.init(STREAM_W, STREAM_H);
 g_frame_rgba.resize(STREAM_W * STREAM_H * 4, 0);
 glGenTextures(1, &g_video_tex);
 glBindTexture(GL_TEXTURE_2D, g_video_tex);
@@ -297,7 +299,8 @@ return true;
 }
 void cloud_engine_shutdown() {
 cloud_session_stop();
-shutdown_audio_pipeline();
+//shutdown_audio_pipeline();
+g_media_decoder.shutdown();
 curl_global_cleanup();
 if (g_video_tex != 0) {
 glDeleteTextures(1, &g_video_tex);
@@ -461,37 +464,31 @@ static void decode_incoming_media_packet(const uint8_t* data, int len) {
     if (!data || len <= 12) return;
 
     uint8_t pt = data[1] & 0x7F;
-    if ((pt == 111 || (data[0] == 'A' && data[1] == 'U' && data[2] == 'D')) && g_opus_dec && g_audio_port >= 0) {
+
+    // 1. Pacote de Áudio Opus (RTP Payload Type 111 ou cabeçalho AUD)
+    if (pt == 111 || (data[0] == 'A' && data[1] == 'U' && data[2] == 'D')) {
         const uint8_t* opus_payload = (pt == 111) ? (data + 12) : (data + 4);
         int opus_len = (pt == 111) ? (len - 12) : (len - 4);
         if (opus_len > 0) {
-            static int16_t pcm_out[960 * 2];
-            int samples = opus_decode(g_opus_dec, opus_payload, opus_len, pcm_out, 960, 0);
-            if (samples > 0) {
-                sceAudioOutOutput(g_audio_port, pcm_out);
-            }
+            g_media_decoder.decodeAndPlayAudio(opus_payload, static_cast<size_t>(opus_len));
         }
         return;
     }
 
+    // 2. Pacote de Vídeo H.264 (RTP Payload Type 96 a 105)
     if (pt >= 96 && pt <= 105) {
         const uint8_t* h264_payload = data + 12;
         int h264_len = len - 12;
         if (h264_len > 4) {
             MutexLock lk(g_frame_mtx);
-            g_has_real_video_frame = true;
-            for (int i = 0; i < h264_len && i < (STREAM_W * STREAM_H); i++) {
-                size_t px = (size_t)i * 4;
-                uint8_t v = h264_payload[i];
-                g_frame_rgba[px + 0] = v;
-                g_frame_rgba[px + 1] = (uint8_t)(v ^ 0x55);
-                g_frame_rgba[px + 2] = (uint8_t)(255 - v);
-                g_frame_rgba[px + 3] = 255;
+            if (g_media_decoder.decodeVideoPacket(h264_payload, static_cast<size_t>(h264_len), g_frame_rgba.data())) {
+                g_has_real_video_frame = true;
+                g_frame_dirty = true;
             }
-            g_frame_dirty = true;
         }
     }
 }
+
 
 static void render_stream_telemetry_overlay(uint32_t tick, bool connected_remote) {
     if (g_has_real_video_frame) return;
