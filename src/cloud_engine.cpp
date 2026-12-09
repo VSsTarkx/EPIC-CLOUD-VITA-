@@ -138,9 +138,12 @@ static std::string http_json_call(const std::string& url,
     headers = curl_slist_append(headers, "NV-Device-Type: DESKTOP");
 
 
-    if (!content_type.empty()) {
-        std::string ct = "Content-Type: " + content_type;
+        if (!content_type.empty()) {
+        std::string ct = (content_type == "application/json")
+            ? "Content-Type: application/json; charset=utf-8"
+            : ("Content-Type: " + content_type);
         headers = curl_slist_append(headers, ct.c_str());
+     }
     }
     if (!auth_header.empty()) {
         std::string au = "Authorization: " + auth_header;
@@ -168,10 +171,11 @@ static std::string http_json_call(const std::string& url,
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
 
-    if (method == "POST") {
+        if (method == "POST") {
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
-    } else if (method == "DELETE") {
+    } else if (nethod == "DELETE') {
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
     }
 
