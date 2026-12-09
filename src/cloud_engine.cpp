@@ -132,10 +132,11 @@ static std::string http_json_call(const std::string& url,
     headers = curl_slist_append(headers, origin_hdr.c_str());
     headers = curl_slist_append(headers, referer_hdr.c_str());
     headers = curl_slist_append(headers, "NV-Client-Id: GFN-WEB");
-    headers = curl_slist_append(headers, "NV-Client-Version: 2.0.68.130");
+    headers = curl_slist_append(headers, "NV-Client-Version: 2.0.70.145");
     headers = curl_slist_append(headers, "NV-Browser-Type: CHROME");
     headers = curl_slist_append(headers, "NV-Device-OS: WINDOWS");
     headers = curl_slist_append(headers, "NV-Device-Type: DESKTOP");
+
 
     if (!content_type.empty()) {
         std::string ct = "Content-Type: " + content_type;
@@ -584,7 +585,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         if (gfn_app_id.empty() || gfn_app_id == "0") gfn_app_id = "100083111";
         std::string dev_uuid = get_vita_device_uuid();
 
-        std::string q = "\"";
+               std::string q = "\"";
         std::string payload = "{" + q + "sessionRequestData" + q + ":{"
             + q + "appId" + q + ":" + gfn_app_id + ","
             + q + "internalTitle" + q + ":null,"
@@ -593,8 +594,8 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "parentSessionId" + q + ":null,"
             + q + "clientIdentification" + q + ":" + q + "GFN-WEB" + q + ","
             + q + "deviceHashId" + q + ":" + q + dev_uuid + q + ","
-            + q + "clientVersion" + q + ":" + q + "2.0.68.130" + q + ","
-            + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
+            + q + "clientVersion" + q + ":" + q + "2.0.70.145" + q + ","
+            + q + "sdkVersion" + q + ":null,"
             + q + "streamerVersion" + q + ":1,"
             + q + "clientPlatformName" + q + ":" + q + "browser" + q + ","
             + q + "clientRequestMonitorSettings" + q + ":[{"
@@ -623,6 +624,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "appLaunchMode" + q + ":1,"
             + q + "launchSource" + q + ":" + q + "External" + q + ","
             + q + "gameAccountId" + q + ":null,"
+            + q + "requestedStreamingFeatures" + q + ":null,"
             + q + "secureRTSPSupported" + q + ":true,"
             + q + "accountLinked" + q + ":true,"
             + q + "partnerCustomData" + q + ":" + q + q
