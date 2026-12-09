@@ -628,7 +628,8 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "appLaunchMode" + q + ":1,"
             + q + "launchSource" + q + ":" + q + "External" + q + ","
             + q + "gameAccountId" + q + ":null,"
-            + q + "requestedStreamingFeatures" + q + ":null,"
+            + q + "requestedStreamingFeatures" + q + ":{},"
+            + q + "virtualMouseMode" + q + ":0,"
             + q + "secureRTSPSupported" + q + ":true,"
             + q + "accountLinked" + q + ":true,"
             + q + "partnerCustomData" + q + ":" + q + q
