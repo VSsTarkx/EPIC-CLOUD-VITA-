@@ -175,7 +175,7 @@ static std::string http_json_call(const std::string& url,
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
-    } else if (nethod == "DELETE') {
+    } else if (method == "DELETE') {
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
     }
 
