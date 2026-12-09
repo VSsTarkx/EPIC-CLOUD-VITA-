@@ -533,7 +533,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     {
         MutexLock lk(g_stats_mtx);
         g_stats.state = CLOUD_STATE_REQUESTING_SESSION;
-        g_stats.status_text = "Conectando ao GeForce NOW (" + g_cur_provider + ")...";
+        g_stats.status_text = "Conectando ao GeForce NOW / ABYA...";
         g_stats.packets_received = 0;
         g_stats.frames_decoded = 0;
     }
@@ -544,9 +544,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
     std::string chosen_host = !g_cur_server_host.empty() ? g_cur_server_host : g_abya_stream_host;
     std::string active_host = !chosen_host.empty() ? ("https://" + chosen_host) : ("https://" + h_prod);
-    if (active_host == "https://nvidiagrid.net" || active_host == "http://nvidiagrid.net") {
-        active_host = "https://" + h_prod;
-    }
     std::string active_base_url = active_host + "/v2/session";
     std::string poll_base_url = "";
 
@@ -634,9 +631,10 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
         SceUID req_fd = sceIoOpen("ux0:data/EpicVitaCloud/req_payload.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (req_fd >= 0) {
-sceIoWrite(req_fd, payload.c_str(), payload.size());
-sceIoClose(req_fd);
-}
+            sceIoWrite(req_fd, payload.c_str(), payload.size());
+            sceIoClose(req_fd);
+        }
+
 std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
 if (post_fd >= 0) {
@@ -666,7 +664,7 @@ if (g_session_id.empty() || post_err != 0 || (post_status_code != 1 && post_stat
 MutexLock lk(g_stats_mtx);
 g_stats.state = CLOUD_STATE_ERROR;
 if (g_cur_gfn_token.empty()) {
-g_stats.status_text = "Faca login na ABYA / NVIDIA (QR Code) na aba CONTA!";
+g_stats.status_text = "Faca login na NVIDIA (QR Code) na aba CONTA!";
 } else if (res.empty()) {
 g_stats.status_text = "Sem resposta do GeForce NOW. Verifique o Wi-Fi.";
 } else {
