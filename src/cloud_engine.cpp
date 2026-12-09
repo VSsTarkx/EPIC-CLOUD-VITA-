@@ -539,7 +539,20 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 sceIoClose(info_fd);
             }
 
-            std::string zone_url = json_get_str(info_res, "serverUrl");
+                        std::string local_reg_name = "";
+            size_t lr_pos = info_res.find("\"local-region\"");
+            if (lr_pos != std::string::npos) {
+                local_reg_name = json_get_str(info_res.substr(lr_pos), "value");
+            }
+
+            std::string zone_url = "";
+            if (!local_reg_name.empty()) {
+                size_t z_pos = info_res.find("\"" + local_reg_name + "\"");
+                if (z_pos != std::string::npos) {
+                    zone_url = json_get_str(info_res.substr(z_pos), "value");
+                }
+            }
+            if (zone_url.empty()) zone_url = json_get_str(info_res, "serverUrl");
             if (zone_url.empty()) zone_url = json_get_str(info_res, "url");
 
             if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
@@ -547,6 +560,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
                 active_host = zone_url;
                 active_base_url = active_host + "/v2/session";
             }
+
         }
 
         std::string gfn_app_id = resolve_gfn_app_id(g_cur_app_name);
