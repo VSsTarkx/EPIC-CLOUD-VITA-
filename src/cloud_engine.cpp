@@ -125,11 +125,12 @@ static std::string http_json_call(const std::string& url,
     std::string referer_hdr = "Referer: https://" + h_play + "/";
     headers = curl_slist_append(headers, origin_hdr.c_str());
     headers = curl_slist_append(headers, referer_hdr.c_str());
-    headers = curl_slist_append(headers, "NV-Client-Id: GFN-PC");
+    headers = curl_slist_append(headers, "NV-Client-Id: GFN-WEB");
     headers = curl_slist_append(headers, "NV-Client-Version: 2.0.68.130");
-    headers = curl_slist_append(headers, "NV-Browser-Type: BROWSER");
+    headers = curl_slist_append(headers, "NV-Browser-Type: CHROME");
     headers = curl_slist_append(headers, "NV-Device-OS: WINDOWS");
     headers = curl_slist_append(headers, "NV-Device-Type: DESKTOP");
+
 
     if (!content_type.empty()) {
         std::string ct = "Content-Type: " + content_type;
@@ -492,7 +493,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "availableSupportedControllers" + q + ":[1],"
             + q + "networkTestSessionId" + q + ":null,"
             + q + "parentSessionId" + q + ":null,"
-            + q + "clientIdentification" + q + ":" + q + "GFN-PC" + q + ","
+                        + q + "clientIdentification" + q + ":" + q + "GFN-WEB" + q + ","
             + q + "deviceHashId" + q + ":" + q + dev_uuid + q + ","
             + q + "clientVersion" + q + ":" + q + "2.0.68.130" + q + ","
             + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
