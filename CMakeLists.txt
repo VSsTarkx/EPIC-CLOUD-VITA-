@@ -8,8 +8,8 @@ set(VITA_APP_NAME "Epic Cloud Vita")
 set(VITA_TITLEID  "EPICVITA1")
 set(VITA_VERSION  "02.00")
 
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O3 -ffast-math -mfpu=neon -Wno-narrowing")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-q,--no-rosegment,-z,max-page-size=0x1000,--section-start=.data=0x82000000")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=gnu++17 -O2 -mfpu=neon -Wno-narrowing")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-q,-z,separate-code,-z,max-page-size=0x10000")
 
 include_directories(src)
 
@@ -17,13 +17,6 @@ add_executable(${PROJECT_NAME}
   src/main.cpp
   src/cloud_engine.cpp
   src/qrcodegen.cpp
-)
-
-target_link_options(${PROJECT_NAME} PRIVATE
-  -Wl,-q
-  -Wl,--no-rosegment
-  -Wl,-z,max-page-size=0x1000
-  -Wl,--section-start=.data=0x82000000
 )
 
 target_link_libraries(${PROJECT_NAME}
