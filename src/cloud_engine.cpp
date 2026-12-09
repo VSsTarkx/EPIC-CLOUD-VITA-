@@ -167,11 +167,11 @@ static std::string http_json_call(const std::string& url,
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
 
-    if (method == "POST") {
+        if (method == "POST") {
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
-    } else if (method == "DELETE") {
+        curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
+    } else if (method -- "DELETE") {
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
     }
 
@@ -554,6 +554,9 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             }
             if (zone_url.empty()) zone_url = json_get_str(info_res, "serverUrl");
             if (zone_url.empty()) zone_url = json_get_str(info_res, "url");
+            if (zone_url.empty() && local_reg_name.find("Florida") != std::string::npos) {
+            zone_url = std::string("https://us-florida.") + "cloudmatchbeta.nvidiagrid.net";
+            }
 
             if (!zone_url.empty() && zone_url.find("cloudmatchbeta.nvidiagrid.net") != std::string::npos) {
                 while (!zone_url.empty() && zone_url.back() == '/') zone_url.pop_back();
@@ -579,7 +582,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "clientVersion" + q + ":" + q + "30.0" + q + ","
             + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
             + q + "streamerVersion" + q + ":1,"
-            + q + "clientPlatformName" + q + ":" + q + "browser" + q + ","
+            + q + "clientPlatformName" + q + ":" + q + "windows" + q + ","
             + q + "clientRequestMonitorSettings" + q + ":[{"
                 + q + "monitorId" + q + ":0,"
                 + q + "positionX" + q + ":0,"
@@ -593,10 +596,8 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "clientDisplayHdrCapabilities" + q + ":null,"
             + q + "useOps" + q + ":true,"
             + q + "audioMode" + q + ":2,"
-            + q + "metaData" + q + ":["
-                + "{" + q + "key" + q + ":" + q + "SubSessionId" + q + "," + q + "value" + q + ":" + q + dev_uuid + q + "},"
-                + "{" + q + "key" + q + ":" + q + "BrowserType" + q + "," + q + "value" + q + ":" + q + "CHROME" + q + "},"
-                + "{" + q + "key" + q + ":" + q + "wssignaling" + q + "," + q + "value" + q + ":" + q + "1" + q + "}"
+                + q + "metaData" + q + ":["
+                + "{" + q + "key" + q + ":" + q + "SubSessionId" + q + "," + q + "value" + q + ":" + q + dev_uuid + q + "}"
             + "],"
             + q + "sdrHdrMode" + q + ":0,"
             + q + "surroundAudioInfo" + q + ":0,"
