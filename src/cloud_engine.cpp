@@ -1,4 +1,5 @@
 #include "cloud_engine.hpp"
+#include "media_decoder.hpp"
 
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/kernel/sysmem.h>
