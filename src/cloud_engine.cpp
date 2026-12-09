@@ -122,6 +122,7 @@ static std::string http_json_call(const std::string& url,
     std::string response;
     struct curl_slist* headers = nullptr;
     headers = curl_slist_append(headers, "Accept: application/json, text/plain, */*");
+    headers = curl_slist_append(headers, "Expect:");
 
     std::string h_play = "play.";
     h_play += "geforcenow.com";
