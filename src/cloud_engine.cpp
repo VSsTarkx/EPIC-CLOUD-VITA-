@@ -144,7 +144,7 @@ static std::string http_json_call(const std::string& url,
             : ("Content-Type: " + content_type);
         headers = curl_slist_append(headers, ct.c_str());
      }
-    }
+    
     if (!auth_header.empty()) {
         std::string au = "Authorization: " + auth_header;
         headers = curl_slist_append(headers, au.c_str());
@@ -175,10 +175,9 @@ static std::string http_json_call(const std::string& url,
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
-    } else if (method == "DELETE') {
+    } else if (method == "DELETE") {
         curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
     }
-
 
     CURLcode res = curl_easy_perform(curl);
     long http_code = 0;
