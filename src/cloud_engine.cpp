@@ -388,8 +388,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         server_info = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
     }
 
-    }
-
     std::string discovered_url = json_get_string(server_info, "url");
     if (!discovered_url.empty() && discovered_url.find("http") == 0) {
         active_host = discovered_url;
@@ -616,7 +614,7 @@ g_last_poll_tick = now.tick;
 std::string client_id = "611085865043652608";
 std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
 std::string token_url = "https://nvidia.com";
-std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
+std::string at = json_get_string(res, "access_token");
 if (!at.empty()) {
 g_access_token = at;
 g_refresh_token = json_get_string(res, "refresh_token");
