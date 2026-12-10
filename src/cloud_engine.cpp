@@ -368,20 +368,26 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-    std::string active_host = "https://nvidiagrid.net";
+       std::string host_prod = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
+    std::string host_abya = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net";
+    std::string host_mia  = std::string("https://") + "np-mia-04.cloudmatchbeta.nvidiagrid.net";
+
+    std::string active_host = host_prod;
     if (g_selected_server == "ABYA (South America)" || g_stats.server_region == "ABYA (South America)") {
-        active_host = "https://nvidia.com";
+        active_host = host_abya;
     } else if (g_selected_server == "US Florida (Miami)" || g_stats.server_region == "US Florida (Miami)") {
-        active_host = "https://nvidiagrid.net";
+        active_host = host_mia;
     } else if (g_selected_server.find("http") == 0) {
         active_host = g_selected_server;
     }
 
     std::string auth = g_access_token.empty() ? "" : ("GFNJWT " + g_access_token);
     std::string server_info = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
-    if (server_info.empty() && active_host != "https://nvidiagrid.net") {
-        active_host = "https://nvidiagrid.net";
+    if (server_info.empty() && active_host != host_prod) {
+        active_host = host_prod;
         server_info = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
+    }
+
     }
 
     std::string discovered_url = json_get_string(server_info, "url");
@@ -582,7 +588,7 @@ void cloud_engine_shutdown() {
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
 std::string client_id = "611085865043652608";
-std::string url = "nvidia.com";
+std::string url = "https://nvidia.com";
 std::string body = "client_id=" + client_id + "&scope=openid%20profile%20email%20offline_access";
 std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
 std::string dc = json_get_string(res, "device_code");
@@ -592,7 +598,7 @@ if (vu.empty()) vu = json_get_string(res, "verification_uri");
 int iv = json_get_int(res, "interval", 5);
 out_login.device_code = dc;
 out_login.user_code = uc.empty() ? "ERRO-REDE" : uc;
-out_login.verification_url = vu.empty() ? "nvidia.com" : vu;
+out_login.verification_url = vu.empty() ? "https://nvidia.com" : vu;
 out_login.active = !dc.empty();
 out_login.status_text = dc.empty() ? "Falha ao obter codigo NVIDIA" : "Escaneie o QR Code ou digite o codigo";
 g_device_code = dc;
@@ -609,8 +615,8 @@ if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) retu
 g_last_poll_tick = now.tick;
 std::string client_id = "611085865043652608";
 std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
-std::string res = http_json_call("nvidia.com", "POST", body, "", "application/x-www-form-urlencoded");
-std::string at = json_get_string(res, "access_token");
+std::string token_url = "https://nvidia.com";
+std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
 if (!at.empty()) {
 g_access_token = at;
 g_refresh_token = json_get_string(res, "refresh_token");
@@ -661,7 +667,7 @@ return false;
 void cloud_session_update(const SceCtrlData& pad, bool touch_rear_triggers) {
 (void)touch_rear_triggers;
 if (!g_has_media_peer || g_udp_sock < 0) return;
-uint8_t pkt[16] = {'I', 'N', 'P', 1};
+uint8_t pkt[12] = {'I', 'N', 'P', 1, 0, 0, 0, 0, 0, 0, 0, 0};
 memcpy(pkt + 4, &pad.buttons, sizeof(uint32_t));
 pkt[8] = pad.lx;
 pkt[9] = pad.ly;
