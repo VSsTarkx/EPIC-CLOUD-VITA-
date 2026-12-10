@@ -352,6 +352,10 @@ static void decode_incoming_media_packet(const uint8_t* data, int len) {
     }
 }
 
+static std::string g_selected_server = "";
+static std::string g_selected_provider = "GFN";
+static std::string g_game_title = "Fortnite";
+
 static int cloud_worker_thread(SceSize args, void* argp) {
     (void)args;
     (void)argp;
@@ -365,10 +369,12 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     }
 
     std::string active_host = "https://nvidiagrid.net";
-    if (g_stats.selected_server == "ABYA (South America)") {
+    if (g_selected_server == "ABYA (South America)" || g_stats.server_region == "ABYA (South America)") {
         active_host = "https://nvidia.com";
-    } else if (g_stats.selected_server == "US Florida (Miami)") {
+    } else if (g_selected_server == "US Florida (Miami)" || g_stats.server_region == "US Florida (Miami)") {
         active_host = "https://nvidiagrid.net";
+    } else if (g_selected_server.find("http") == 0) {
+        active_host = g_selected_server;
     }
 
     std::string auth = g_access_token.empty() ? "" : ("GFNJWT " + g_access_token);
@@ -469,116 +475,112 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         if (!post_desc.empty()) {
             g_stats.status_text = "GFN: " + post_desc;
         } else if (res.empty()) {
-g_stats.status_text = "Erro de rede / sem resposta do servidor";
-} else {
-g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err != 0 ? post_err : post_status_code) + ")";
+            g_stats.status_text = "Erro de rede / sem resposta do servidor";
+        } else {
+            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err != 0 ? post_err : post_status_code) + ")";
+        }
+        g_session_active = false;
+        return 0;
+    }
+
+    // Polling da fila até a sessão ficar pronta (status == 2)
+    std::string signaling_url;
+    while (g_running && g_session_active && !g_stop_session_req) {
+        std::string poll_res = http_json_call(active_host + "/v2/session/" + session_id, "GET", "", auth);
+        int st = json_get_int(poll_res, "status", 0);
+        int qpos = json_get_int(poll_res, "queuePosition", 0);
+        int eta = json_get_int(poll_res, "seatSetupEta", 0);
+        std::string sig = json_get_string(poll_res, "signalingUrl");
+        if (!sig.empty()) signaling_url = sig;
+
+        if (st == 2) {
+            MutexLock lk(g_stats_mtx);
+            g_stats.state = CLOUD_STATE_STREAMING;
+            g_stats.status_text = "Sessao pronta! Aguardando fluxo WebRTC...";
+            break;
+        } else if (st == 3 || st == 6) {
+            MutexLock lk(g_stats_mtx);
+            g_stats.state = CLOUD_STATE_ERROR;
+            g_stats.status_text = "Sessao encerrada pelo servidor (" + std::to_string(st) + ")";
+            g_session_active = false;
+            return 0;
+        } else {
+            MutexLock lk(g_stats_mtx);
+            g_stats.state = CLOUD_STATE_IN_QUEUE;
+            g_stats.queue_position = qpos;
+            g_stats.estimated_wait_sec = eta;
+            g_stats.status_text = (qpos > 0) ? ("Na fila: posicao " + std::to_string(qpos)) : "Preparando rig RTX...";
+        }
+        sceKernelDelayThread(2000 * 1000);
+    }
+
+    init_udp_socket();
+    uint8_t rx_buf[2048];
+    while (g_running && g_session_active && !g_stop_session_req) {
+        if (g_udp_sock >= 0) {
+            struct sockaddr_in src = {};
+            socklen_t slen = sizeof(src);
+            int n = recvfrom(g_udp_sock, rx_buf, sizeof(rx_buf), 0, (struct sockaddr*)&src, &slen);
+            if (n > 0) {
+                g_media_peer = src;
+                g_has_media_peer = true;
+                {
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.packets_received++;
+                }
+                decode_incoming_media_packet(rx_buf, n);
+            }
+        }
+        sceKernelDelayThread(1000);
+    }
+
+    http_json_call(active_host + "/v2/session/" + session_id, "DELETE", "", auth);
+    close_udp_socket();
+    g_session_active = false;
+    return 0;
 }
-g_session_active = false;
-return 0;
-}
-// Polling da fila até a sessão ficar pronta (status == 2)
-std::string signaling_url;
-while (g_running && g_session_active && !g_stop_session_req) {
-std::string poll_res = http_json_call(active_host + "/v2/session/" + session_id, "GET", "", auth);
-int st = json_get_int(poll_res, "status", 0);
-int qpos = json_get_int(poll_res, "queuePosition", 0);
-std::string sig = json_get_string(poll_res, "signalingUrl");
-if (!sig.empty()) signaling_url = sig;
-if (st == 2) {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_STREAMING;
-g_stats.status_text = "Sessao pronta! Aguardando fluxo WebRTC...";
-break;
-} else if (st == 3 || st == 6) {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_ERROR;
-g_stats.status_text = "Sessao encerrada pelo servidor (" + std::to_string(st) + ")";
-g_session_active = false;
-return 0;
-} else {
-MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STATE_IN_QUEUE;
-g_stats.queue_position = qpos;
-g_stats.status_text = (qpos > 0) ? ("Na fila: posicao " + std::to_string(qpos)) : "Preparando rig RTX...";
-}
-sceKernelDelayThread(2000 * 1000);
-}
-init_udp_socket();
-uint8_t rx_buf[2048];
-while (g_running && g_session_active && !g_stop_session_req) {
-if (g_udp_sock >= 0) {
-struct sockaddr_in src = {};
-socklen_t slen = sizeof(src);
-int n = recvfrom(g_udp_sock, rx_buf, sizeof(rx_buf), 0, (struct sockaddr*)&src, &slen);
-if (n > 0) {
-g_media_peer = src;
-g_has_media_peer = true;
-{
-MutexLock lk(g_stats_mtx);
-g_stats.packets_received++;
-}
-decode_incoming_media_packet(rx_buf, n);
-}
-}
-sceKernelDelayThread(1000);
-}
-http_json_call(active_host + "/v2/session/" + session_id, "DELETE", "", auth);
-close_udp_socket();
-g_session_active = false;
-return 0;
-}
+
 bool cloud_engine_init() {
-sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
-sceSysmoduleLoadModule(SCE_SYSMODULE_HTTP);
-static uint8_t net_mem[1024 * 1024];
-SceNetInitParam param = {net_mem, sizeof(net_mem), 0};
-sceNetInit(&param);
-sceNetCtlInit();
-curl_global_init(CURL_GLOBAL_DEFAULT);
-g_stats_mtx = sceKernelCreateMutex("cloud_stats_mtx", 0, 0, nullptr);
-g_frame_mtx = sceKernelCreateMutex("cloud_frame_mtx", 0, 0, nullptr);
-g_running = true;
-init_audio_pipeline();
-g_media_decoder.init(STREAM_W, STREAM_H);
-load_tokens_from_disk();
-MutexLock lk(g_stats_mtx);
-g_stats.is_logged_in = !g_access_token.empty();
-g_stats.bitrate_kbps = 10000;
-g_stats.current_fps = 60;
-return true;
+    sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
+    sceSysmoduleLoadModule(SCE_SYSMODULE_HTTP);
+    static uint8_t net_mem[1024 * 1024];
+    SceNetInitParam param = {net_mem, sizeof(net_mem), 0};
+    sceNetInit(&param);
+    sceNetCtlInit();
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+
+    g_stats_mtx = sceKernelCreateMutex("cloud_stats_mtx", 0, 0, nullptr);
+    g_frame_mtx = sceKernelCreateMutex("cloud_frame_mtx", 0, 0, nullptr);
+    g_running = true;
+
+    init_audio_pipeline();
+    g_media_decoder.init(STREAM_W, STREAM_H);
+    load_tokens_from_disk();
+
+    MutexLock lk(g_stats_mtx);
+    g_stats.state = CLOUD_STATE_IDLE;
+    g_stats.bitrate_kbps = 10000;
+    g_stats.video_fps = 60;
+    g_stats.latency_ms = 0;
+    return true;
 }
+
 void cloud_engine_shutdown() {
-g_stop_session_req = true;
-g_running = false;
-if (g_worker_thid >= 0) {
-sceKernelWaitThreadEnd(g_worker_thid, nullptr, nullptr);
-sceKernelDeleteThread(g_worker_thid);
-g_worker_thid = -1;
+    g_stop_session_req = true;
+    g_running = false;
+    if (g_worker_thid >= 0) {
+        sceKernelWaitThreadEnd(g_worker_thid, nullptr, nullptr);
+        sceKernelDeleteThread(g_worker_thid);
+        g_worker_thid = -1;
+    }
+    shutdown_audio_pipeline();
+    g_media_decoder.shutdown();
+    if (g_stats_mtx >= 0) sceKernelDeleteMutex(g_stats_mtx);
+    if (g_frame_mtx >= 0) sceKernelDeleteMutex(g_frame_mtx);
+    curl_global_cleanup();
 }
-shutdown_audio_pipeline();
-g_media_decoder.shutdown();
-if (g_stats_mtx >= 0) sceKernelDeleteMutex(g_stats_mtx);
-if (g_frame_mtx >= 0) sceKernelDeleteMutex(g_frame_mtx);
-curl_global_cleanup();
-}
-void cloud_engine_set_server(const std::string& server_name) {
-MutexLock lk(g_stats_mtx);
-g_stats.server_host = server_name;
-}
-bool cloud_engine_is_logged_in() {
-MutexLock lk(g_stats_mtx);
-return !g_access_token.empty();
-}
-std::string cloud_engine_get_login_code() {
-MutexLock lk(g_stats_mtx);
-return g_login_code;
-}
-std::string cloud_engine_get_login_url() {
-MutexLock lk(g_stats_mtx);
-return g_login_url;
-}
-void cloud_engine_start_device_login(const std::string& provider) {
-(void)provider;
+
+bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
 std::string client_id = "611085865043652608";
 std::string url = "nvidia.com";
 std::string body = "client_id=" + client_id + "&scope=openid%20profile%20email%20offline_access";
@@ -588,20 +590,25 @@ std::string uc = json_get_string(res, "user_code");
 std::string vu = json_get_string(res, "verification_uri_complete");
 if (vu.empty()) vu = json_get_string(res, "verification_uri");
 int iv = json_get_int(res, "interval", 5);
-MutexLock lk(g_stats_mtx);
+out_login.device_code = dc;
+out_login.user_code = uc.empty() ? "ERRO-REDE" : uc;
+out_login.verification_url = vu.empty() ? "nvidia.com" : vu;
+out_login.active = !dc.empty();
+out_login.status_text = dc.empty() ? "Falha ao obter codigo NVIDIA" : "Escaneie o QR Code ou digite o codigo";
 g_device_code = dc;
-g_login_code = uc.empty() ? "ERRO-REDE" : uc;
-if (!vu.empty()) g_login_url = vu;
+g_login_code = out_login.user_code;
+g_login_url = out_login.verification_url;
 g_poll_interval = (iv > 0) ? iv : 5;
+return out_login.active;
 }
-bool cloud_engine_poll_device_login() {
-if (g_device_code.empty()) return false;
+bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
+if (login.device_code.empty()) return false;
 SceRtcTick now;
 sceRtcGetCurrentTick(&now);
 if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) return false;
 g_last_poll_tick = now.tick;
 std::string client_id = "611085865043652608";
-std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + g_device_code + "&client_id=" + client_id;
+std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
 std::string res = http_json_call("nvidia.com", "POST", body, "", "application/x-www-form-urlencoded");
 std::string at = json_get_string(res, "access_token");
 if (!at.empty()) {
@@ -609,29 +616,38 @@ g_access_token = at;
 g_refresh_token = json_get_string(res, "refresh_token");
 g_id_token = json_get_string(res, "id_token");
 save_tokens_to_disk();
-MutexLock lk(g_stats_mtx);
-g_stats.is_logged_in = true;
+out_access_token = at;
+out_user_name = json_get_string(res, "preferred_username");
+if (out_user_name.empty()) out_user_name = "Usuario GFN";
+login.active = false;
+login.status_text = "Conectado!";
 return true;
 }
 return false;
 }
-void cloud_engine_set_manual_token(const std::string& token) {
-g_access_token = token;
-save_tokens_to_disk();
-MutexLock lk(g_stats_mtx);
-g_stats.logged_in = !g_access_token.empty();
-}
-void cloud_engine_logout() {
-g_access_token.clear();
-g_refresh_token.clear();
-g_id_token.clear();
-sceIoRemove("ux0:data/EpicVitaCloud/gfn_auth.txt");
-MutexLock lk(g_stats_mtx);
-g_stats.logged_in = false;
-}
-bool cloud_engine_start_session(const std::string& app_name) {
+bool cloud_session_start(const std::string& provider,
+const std::string& server_host,
+const std::string& app_name,
+const std::string& game_title,
+const std::string& epic_token,
+const std::string& gfn_token,
+int target_bitrate_kbps) {
+(void)epic_token;
 if (g_session_active) return false;
-g_cur_app_name = app_name;
+g_selected_provider = provider;
+g_selected_server = server_host;
+g_cur_app_name = app_name.empty() ? game_title : app_name;
+g_game_title = game_title;
+if (!gfn_token.empty()) {
+g_access_token = gfn_token;
+save_tokens_to_disk();
+}
+{
+MutexLock lk(g_stats_mtx);
+g_stats.server_region = server_host;
+g_stats.bitrate_kbps = (target_bitrate_kbps > 0) ? target_bitrate_kbps : 10000;
+g_stats.video_fps = 60;
+}
 g_stop_session_req = false;
 g_session_active = true;
 g_worker_thid = sceKernelCreateThread("cloud_worker", cloud_worker_thread, 0x10000100, 0x40000, 0, 0, nullptr);
@@ -642,10 +658,8 @@ return true;
 g_session_active = false;
 return false;
 }
-void cloud_engine_stop_session() {
-g_stop_session_req = true;
-}
-void cloud_engine_send_input(const SceCtrlData& pad) {
+void cloud_session_update(const SceCtrlData& pad, bool touch_rear_triggers) {
+(void)touch_rear_triggers;
 if (!g_has_media_peer || g_udp_sock < 0) return;
 uint8_t pkt[16] = {'I', 'N', 'P', 1};
 memcpy(pkt + 4, &pad.buttons, sizeof(uint32_t));
@@ -655,11 +669,7 @@ pkt[10] = pad.rx;
 pkt[11] = pad.ry;
 sendto(g_udp_sock, pkt, sizeof(pkt), 0, (struct sockaddr*)&g_media_peer, sizeof(g_media_peer));
 }
-CloudStats cloud_engine_get_stats() {
-MutexLock lk(g_stats_mtx);
-return g_stats;
-}
-void cloud_engine_render_frame(float x, float y, float w, float h) {
+void cloud_session_render_video() {
 if (!g_tex_created) {
 glGenTextures(1, &g_video_tex);
 glBindTexture(GL_TEXTURE_2D, g_video_tex);
@@ -678,10 +688,17 @@ glEnable(GL_TEXTURE_2D);
 glBindTexture(GL_TEXTURE_2D, g_video_tex);
 glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 glBegin(GL_QUADS);
-glTexCoord2f(0.0f, 0.0f); glVertex2f(x, y);
-glTexCoord2f(1.0f, 0.0f); glVertex2f(x + w, y);
-glTexCoord2f(1.0f, 1.0f); glVertex2f(x + w, y + h);
-glTexCoord2f(0.0f, 1.0f); glVertex2f(x, y + h);
+glTexCoord2f(0.0f, 0.0f); glVertex2f(0.0f, 0.0f);
+glTexCoord2f(1.0f, 0.0f); glVertex2f(960.0f, 0.0f);
+glTexCoord2f(1.0f, 1.0f); glVertex2f(960.0f, 544.0f);
+glTexCoord2f(0.0f, 1.0f); glVertex2f(0.0f, 544.0f);
 glEnd();
 glDisable(GL_TEXTURE_2D);
+}
+void cloud_session_stop() {
+g_stop_session_req = true;
+}
+CloudStats cloud_session_get_stats() {
+MutexLock lk(g_stats_mtx);
+return g_stats;
 }
