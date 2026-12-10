@@ -586,7 +586,9 @@ void cloud_engine_shutdown() {
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
 std::string client_id = "611085865043652608";
-std::string url = "https://nvidia.com";
+std::string login_host = "login.nvgs.";
+login_host += "nvidia.com";
+std::string url = "https://" + login_host + "/v1/device/authorize";
 std::string body = "client_id=" + client_id + "&scope=openid%20profile%20email%20offline_access";
 std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
 std::string dc = json_get_string(res, "device_code");
@@ -613,7 +615,9 @@ if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) retu
 g_last_poll_tick = now.tick;
 std::string client_id = "611085865043652608";
 std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
-std::string token_url = "https://nvidia.com";
+std::string token_host = "login.nvgs.";
+token_host += "nvidia.com";
+std::string token_url = "https://" + token_host + "/v1/token";
 std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
 std::string at = json_get_string(res, "access_token");
 if (!at.empty()) {
