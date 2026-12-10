@@ -358,16 +358,16 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
     {
         MutexLock lk(g_stats_mtx);
-        g_stats.state = CLOUD_REQUESTING_SESSION;
+        g_stats.state = CLOUD_STATE_REQUESTING_SESSION;
         g_stats.status_text = "Conectando ao GeForce NOW / ABYA...";
         g_stats.packets_received = 0;
         g_stats.frames_decoded = 0;
     }
 
     std::string active_host = "https://nvidiagrid.net";
-    if (g_stats.server_host == "ABYA (South America)") {
+    if (g_stats.selected_server == "ABYA (South America)") {
         active_host = "https://nvidia.com";
-    } else if (g_stats.server_host == "US Florida (Miami)") {
+    } else if (g_stats.selected_server == "US Florida (Miami)") {
         active_host = "https://nvidiagrid.net";
     }
 
@@ -465,7 +465,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
 
     if (session_id.empty() || post_err != 0 || post_status_code != 0) {
         MutexLock lk(g_stats_mtx);
-        g_stats.state = CLOUD_ERROR;
+        g_stats.state = CLOUD_STATE_ERROR;
         if (!post_desc.empty()) {
             g_stats.status_text = "GFN: " + post_desc;
         } else if (res.empty()) {
@@ -486,18 +486,18 @@ std::string sig = json_get_string(poll_res, "signalingUrl");
 if (!sig.empty()) signaling_url = sig;
 if (st == 2) {
 MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_STREAMING;
+g_stats.state = CLOUD_STATE_STREAMING;
 g_stats.status_text = "Sessao pronta! Aguardando fluxo WebRTC...";
 break;
 } else if (st == 3 || st == 6) {
 MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_ERROR;
+g_stats.state = CLOUD_STATE_ERROR;
 g_stats.status_text = "Sessao encerrada pelo servidor (" + std::to_string(st) + ")";
 g_session_active = false;
 return 0;
 } else {
 MutexLock lk(g_stats_mtx);
-g_stats.state = CLOUD_IN_QUEUE;
+g_stats.state = CLOUD_STATE_IN_QUEUE;
 g_stats.queue_position = qpos;
 g_stats.status_text = (qpos > 0) ? ("Na fila: posicao " + std::to_string(qpos)) : "Preparando rig RTX...";
 }
@@ -542,9 +542,9 @@ init_audio_pipeline();
 g_media_decoder.init(STREAM_W, STREAM_H);
 load_tokens_from_disk();
 MutexLock lk(g_stats_mtx);
-g_stats.logged_in = !g_access_token.empty();
+g_stats.is_logged_in = !g_access_token.empty();
 g_stats.bitrate_kbps = 10000;
-g_stats.fps = 60;
+g_stats.current_fps = 60;
 return true;
 }
 void cloud_engine_shutdown() {
@@ -610,7 +610,7 @@ g_refresh_token = json_get_string(res, "refresh_token");
 g_id_token = json_get_string(res, "id_token");
 save_tokens_to_disk();
 MutexLock lk(g_stats_mtx);
-g_stats.logged_in = true;
+g_stats.is_logged_in = true;
 return true;
 }
 return false;
