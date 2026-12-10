@@ -585,12 +585,19 @@ void cloud_engine_shutdown() {
 }
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
-std::string client_id = "611085865043652608";
-std::string login_host = "login.nvgs.";
-login_host += "nvidia.com";
-std::string url = "https://" + login_host + "/v1/device/authorize";
-std::string body = "client_id=" + client_id + "&scope=openid%20profile%20email%20offline_access";
-std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
+    std::string client_id = "611085865043652608";
+    std::string h = "login.";
+    h += "nvidia.com";
+    std::string url = "https://" + h + "/oauth/device/code";
+    std::string body = "client_id=" + client_id + "&scope=openid%20profile%20email%20offline_access";
+    std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
+
+    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
+    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/login_debug.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    if (fd >= 0) {
+        sceIoWrite(fd, res.c_str(), res.size());
+        sceIoClose(fd);
+    }
 std::string dc = json_get_string(res, "device_code");
 std::string uc = json_get_string(res, "user_code");
 std::string vu = json_get_string(res, "verification_uri_complete");
@@ -615,9 +622,9 @@ if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) retu
 g_last_poll_tick = now.tick;
 std::string client_id = "611085865043652608";
 std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
-std::string token_host = "login.nvgs.";
-token_host += "nvidia.com";
-std::string token_url = "https://" + token_host + "/v1/token";
+std::string h = "login.";
+h += "nvidia.com";
+std::string token_url = "https://" + h + "/oauth/token";
 std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
 std::string at = json_get_string(res, "access_token");
 if (!at.empty()) {
