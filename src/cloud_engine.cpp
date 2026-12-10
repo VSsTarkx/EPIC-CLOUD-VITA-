@@ -174,11 +174,12 @@ static std::string http_json_call(const std::string& url,
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
 
         if (method == "POST") {
-        curl_easy_setopt(curl, CURLOPT_POST, 1L);
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
+    curl_easy_setopt(curl, CURLOPT_POST, 1L);
+    curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
+    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
+    curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
     } else if (method == "DELETE") {
-        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
+
     }
 
     CURLcode res = curl_easy_perform(curl);
@@ -637,6 +638,10 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             sceIoWrite(req_fd, payload.c_str(), payload.size());
             sceIoClose(req_fd);
         }
+if (active_base_url.find("prod.cloudmatchbeta") != std::string::npos) {
+    active_host = "https://np-mia-04.cloudmatchbeta.nvidiagrid.net";
+    active_base_url = active_host + "/v2/session";
+}
 
 std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
 SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
