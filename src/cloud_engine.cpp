@@ -146,7 +146,22 @@ static std::string http_json_call(const std::string& url,
             : ("Content-Type: " + content_type);
         headers = curl_slist_append(headers, ct.c_str());
      }
-    
+        headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
+    headers = curl_slist_append(headers, "Referer: https://geforcenow.com");
+    headers = curl_slist_append(headers, "nv-browser-type: CHROME");
+    headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
+    headers = curl_slist_append(headers, "nv-client-type: BROWSER");
+    headers = curl_slist_append(headers, "nv-client-version: 2.0.89.154");
+    headers = curl_slist_append(headers, "nv-device-make: UNKNOWN");
+    headers = curl_slist_append(headers, "nv-device-model: UNKNOWN");
+    headers = curl_slist_append(headers, "nv-device-os: WINDOWS");
+    headers = curl_slist_append(headers, "nv-device-type: DESKTOP");
+
+    std::string h_cid = "nv-client-id: " + get_vita_device_uuid();
+    std::string h_did = "x-device-id: " + get_vita_device_uuid();
+    headers = curl_slist_append(headers, h_cid.c_str());
+    headers = curl_slist_append(headers, h_did.c_str());
+
     if (!auth_header.empty()) {
         std::string au = "Authorization: " + auth_header;
         headers = curl_slist_append(headers, au.c_str());
@@ -164,7 +179,7 @@ static std::string http_json_call(const std::string& url,
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36");
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
@@ -173,11 +188,13 @@ static std::string http_json_call(const std::string& url,
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
 
-        if (method == "POST") {
-    curl_easy_setopt(curl, CURLOPT_POST, 1L);
-    curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
-    curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
-    curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
+            if (method == "POST") {
+        curl_easy_setopt(curl, CURLOPT_POST, 1L);
+        curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
+        curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
+    }
+
     } else if (method == "DELETE") {
 
     }
@@ -596,7 +613,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "parentSessionId" + q + ":null,"
             + q + "clientIdentification" + q + ":" + q + "GFN-WEB" + q + ","
             + q + "deviceHashId" + q + ":" + q + dev_uuid + q + ","
-            + q + "clientVersion" + q + ":" + q + "2.0.70.145" + q + ","
+            + q + "clientVersion" + q + ":" + q + "2.0.89.154" + q + ","
             + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
             + q + "streamerVersion" + q + ":1,"
             + q + "clientPlatformName" + q + ":" + q + "browser" + q + ","
@@ -643,7 +660,7 @@ if (active_base_url.find("prod.cloudmatchbeta") != std::string::npos) {
     active_base_url = active_host + "/v2/session";
 }
 
-std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-BR&languageCode=pt_BR", "POST", payload, auth);
+std::string res = http_json_call(active_base_url + "?keyboardLayout=pt-us&languageCode=pt_BR", "POST", payload, auth);
 SceUID post_fd = sceIoOpen("ux0:data/EpicVitaCloud/post_session.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
 if (post_fd >= 0) {
 sceIoWrite(post_fd, res.c_str(), res.size());
