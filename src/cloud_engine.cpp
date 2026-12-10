@@ -596,7 +596,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "clientIdentification" + q + ":" + q + "GFN-WEB" + q + ","
             + q + "deviceHashId" + q + ":" + q + dev_uuid + q + ","
             + q + "clientVersion" + q + ":" + q + "2.0.70.145" + q + ","
-            + q + "sdkVersion" + q + ":null,"
+            + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
             + q + "streamerVersion" + q + ":1,"
             + q + "clientPlatformName" + q + ":" + q + "browser" + q + ","
             + q + "clientRequestMonitorSettings" + q + ":[{"
@@ -627,7 +627,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "gameAccountId" + q + ":null,"
             + q + "requestedStreamingFeatures" + q + ":{},"
             + q + "virtualMouseMode" + q + ":0,"
-            + q + "secureRTSPSupported" + q + ":true,"
+            + q + "secureRTSPSupported" + q + ":false,"
             + q + "accountLinked" + q + ":true,"
             + q + "partnerCustomData" + q + ":" + q + q
         + "}}";
