@@ -193,7 +193,6 @@ static std::string http_json_call(const std::string& url,
         curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
         curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
         curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
-    }
 
     } else if (method == "DELETE") {
 
