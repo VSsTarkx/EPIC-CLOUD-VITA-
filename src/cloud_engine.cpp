@@ -614,6 +614,7 @@ g_last_poll_tick = now.tick;
 std::string client_id = "611085865043652608";
 std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
 std::string token_url = "https://nvidia.com";
+std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
 std::string at = json_get_string(res, "access_token");
 if (!at.empty()) {
 g_access_token = at;
