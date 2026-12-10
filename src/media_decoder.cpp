@@ -15,8 +15,8 @@ bool MediaDecoder::init(int width, int height) {
     video_width = width;
     video_height = height;
 
-    // 1. Carrega módulo de hardware de vídeo do PS Vita
-    sceSysmoduleLoadModule(SCE_SYSMODULE_VIDEODEC);
+    // 1. Carrega módulo de hardware AVC/H.264 do PS Vita
+    sceSysmoduleLoadModule(SCE_SYSMODULE_AVCDEC);
 
     SceVideodecQueryInitInfoHwAvcdec init_info = {};
     init_info.size = sizeof(SceVideodecQueryInitInfoHwAvcdec);
@@ -25,8 +25,7 @@ bool MediaDecoder::init(int width, int height) {
     init_info.numOfRefFrames = 1;
     init_info.numOfStreams = 1;
 
-    SceVideodecTimeStamp empty_ts = {};
-    sceVideodecInitLibraryWithUnmapMem(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init_info, &empty_ts);
+    sceVideodecInitLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC, &init_info);
 
     // 2. Aloca memória para a instância do decodificador H.264
     SceAvcdecQueryDecoderInfo query_info = {};
@@ -89,7 +88,7 @@ bool MediaDecoder::decodeVideoPacket(const uint8_t* data, size_t size, void* out
     SceAvcdecPicture* pic_ptr = &pic;
 
     pic.size = sizeof(SceAvcdecPicture);
-    pic.frame.pixelType = SCE_AVCDEC_PIXEL_RGBA8888;
+    pic.frame.pixelType = SCE_AVCDEC_PIXELFORMAT_RGBA8888;
     pic.frame.framePitch = video_width;
     pic.frame.frameWidth = video_width;
     pic.frame.frameHeight = video_height;
@@ -142,6 +141,5 @@ void MediaDecoder::shutdown() {
         g_videodec_memblock = -1;
     }
     sceVideodecTermLibrary(SCE_VIDEODEC_TYPE_HW_AVCDEC);
-    sceSysmoduleUnloadModule(SCE_SYSMODULE_VIDEODEC);
+    sceSysmoduleUnloadModule(SCE_SYSMODULE_AVCDEC);
 }
-
