@@ -587,7 +587,8 @@ void cloud_engine_shutdown() {
 }
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
-      g_code_verifier = "epicvitacloud_pkce_verifier_string_0123456789abcdef";
+    std::string client_id = "611085865043652608";
+    g_code_verifier = "epicvitacloud_pkce_verifier_string_0123456789abcdef";
     std::string h = "login.nvgs.";
     h += "nvidia.com";
     std::string url = "https://" + h + "/v1/device/authorize";
