@@ -422,7 +422,8 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "sdrHdrMode" + q + ":0,"
             + q + "clientDisplayHdrCapabilities" + q + ":null,"
             + q + "useOps" + q + ":true,"
-            + q + "audioMode" + q + ":2,"
+            + q + "audioMode" + q + ":2"
+            + "}],"
             + q + "metaData" + q + ":[{" + q + "key" + q + ":" + q + "SubSessionId" + q + "," + q + "value" + q + ":" + q + dev_uuid + q + "},{" + q + "key" + q + ":" + q + "BrowserType" + q + "," + q + "value" + q + ":" + q + "CHROME" + q + "},{" + q + "key" + q + ":" + q + "wssignaling" + q + "," + q + "value" + q + ":" + q + "1" + q + "}],"
             + q + "surroundAudioInfo" + q + ":0,"
             + q + "remoteControllersBitmap" + q + ":1,"
@@ -447,7 +448,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "secureRTSPSupported" + q + ":false,"
             + q + "accountLinked" + q + ":true,"
             + q + "partnerCustomData" + q + ":" + q + q
-        + "}]"
     + "}}";
 
     sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
