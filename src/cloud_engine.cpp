@@ -587,13 +587,20 @@ void cloud_engine_shutdown() {
 }
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
-    std::string client_id = "611085865043652608";
-    std::string h = "login.";
+      g_code_verifier = "epicvitacloud_pkce_verifier_string_0123456789abcdef";
+    std::string h = "login.nvgs.";
     h += "nvidia.com";
-    std::string url = "https://" + h + "/oauth/device/code";
-    std::string body = "client_id=" + client_id + "&scope=openid%20profile%20email%20offline_access";
-    std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
-
+    std::string url = "https://" + h + "/v1/device/authorize";
+    
+    std::string q = "\"";
+    std::string body = "{"
+        + q + "client_id" + q + ":" + q + client_id + q + ","
+        + q + "scope" + q + ":" + q + "openid profile email offline_access" + q + ","
+        + q + "code_challenge" + q + ":" + q + g_code_verifier + q + ","
+        + q + "code_challenge_method" + q + ":" + q + "plain" + q
+        + "}";
+    std::string res = http_json_call(url, "POST", body, "", "application/json");
+    
     sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
     SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/login_debug.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
     if (fd >= 0) {
