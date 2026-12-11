@@ -188,22 +188,24 @@ static std::string http_json_call(const std::string& url, const std::string& met
         headers = curl_slist_append(headers, ct.c_str());
     }
 
-    // Cabeçalhos idênticos ao OpenNOW Vita (headers.rs)
-    headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
-    headers = curl_slist_append(headers, "Referer: https://geforcenow.com");
-    headers = curl_slist_append(headers, "nv-browser-type: CHROME");
-    headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
-    headers = curl_slist_append(headers, "nv-client-type: BROWSER");
-    headers = curl_slist_append(headers, "nv-client-version: 2.0.89.154");
-    headers = curl_slist_append(headers, "nv-device-make: UNKNOWN");
-    headers = curl_slist_append(headers, "nv-device-model: UNKNOWN");
-    headers = curl_slist_append(headers, "nv-device-os: WINDOWS");
-    headers = curl_slist_append(headers, "nv-device-type: DESKTOP");
+        // Envia cabeçalhos GFN apenas quando NÃO for requisição de login OAuth
+    if (url.find("/oauth/") == std::string::npos) {
+        headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
+        headers = curl_slist_append(headers, "Referer: https://geforcenow.com");
+        headers = curl_slist_append(headers, "nv-browser-type: CHROME");
+        headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
+        headers = curl_slist_append(headers, "nv-client-type: BROWSER");
+        headers = curl_slist_append(headers, "nv-client-version: 2.0.89.154");
+        headers = curl_slist_append(headers, "nv-device-make: UNKNOWN");
+        headers = curl_slist_append(headers, "nv-device-model: UNKNOWN");
+        headers = curl_slist_append(headers, "nv-device-os: WINDOWS");
+        headers = curl_slist_append(headers, "nv-device-type: DESKTOP");
 
-    std::string h_cid = "nv-client-id: " + get_vita_device_uuid();
-    std::string h_did = "x-device-id: " + get_vita_device_uuid();
-    headers = curl_slist_append(headers, h_cid.c_str());
-    headers = curl_slist_append(headers, h_did.c_str());
+        std::string h_cid = "nv-client-id: " + get_vita_device_uuid();
+        std::string h_did = "x-device-id: " + get_vita_device_uuid();
+        headers = curl_slist_append(headers, h_cid.c_str());
+        headers = curl_slist_append(headers, h_did.c_str());
+    }
 
     if (!auth_header.empty()) {
         std::string au = "Authorization: " + auth_header;
