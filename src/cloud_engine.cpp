@@ -671,33 +671,6 @@ bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_
     }
     return false;
 }
-bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
-if (login.device_code.empty()) return false;
-SceRtcTick now;
-sceRtcGetCurrentTick(&now);
-if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) return false;
-g_last_poll_tick = now.tick;
-std::string client_id = "611085865043652608";
-std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=" + login.device_code + "&client_id=" + client_id;
-std::string h = "login.";
-h += "nvidia.com";
-std::string token_url = "https://" + h + "/oauth/token";
-std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
-std::string at = json_get_string(res, "access_token");
-if (!at.empty()) {
-g_access_token = at;
-g_refresh_token = json_get_string(res, "refresh_token");
-g_id_token = json_get_string(res, "id_token");
-save_tokens_to_disk();
-out_access_token = at;
-out_user_name = json_get_string(res, "preferred_username");
-if (out_user_name.empty()) out_user_name = "Usuario GFN";
-login.active = false;
-login.status_text = "Conectado!";
-return true;
-}
-return false;
-}
 bool cloud_session_start(const std::string& provider,
 const std::string& server_host,
 const std::string& app_name,
