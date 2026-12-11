@@ -614,8 +614,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         return 0;
     }
 std::string session_ip = json_get_string(res, "ip");
-if (!session_ip.empty()) {
-    active_host = "https://" + session_ip;
 }
 
     // Polling da fila até a sessão ficar pronta (status == 2)
@@ -644,8 +642,9 @@ if (poll_sc != 0) {
             sceIoClose(pfd);
         }
 
-        std::string media_ip = json_get_string(poll_res, "ip");
-        if (!signaling_url.empty() || !media_ip.empty()) {
+       std::string media_ip = json_get_string(poll_res, "ip");
+       if (media_ip.empty()) media_ip = session_ip;
+
             std::string target_ws = !signaling_url.empty()
                 ? signaling_url
                 : ("wss://" + media_ip + ":443/nvst/");
