@@ -334,22 +334,19 @@ g_udp_sock = -1;
 g_has_media_peer = false;
 }
 static void decode_incoming_media_packet(const uint8_t* data, int len) {
-if (len <= 4) return;
-if (data[0] == 'V' && data[1] == 'I' && data[2] == 'D') {
-MutexLock lk(g_frame_mtx);
-if (g_media_decoder.decode_h264_nal(data + 4, len - 4, g_frame_rgba.data())) {
-g_frame_dirty = true;
-g_has_real_video_frame = true;
-MutexLock slk(g_stats_mtx);
-g_stats.frames_decoded++;
-}
-} else if (data[0] == 'A' && data[1] == 'U' && data[2] == 'D' && g_opus_dec && g_audio_port >= 0) {
-int16_t pcm[960 * 2];
-int samples = opus_decode(g_opus_dec, data + 4, len - 4, pcm, 960, 0);
-if (samples > 0) {
-sceAudioOutOutput(g_audio_port, pcm);
-}
-}
+    if (len <= 4) return;
+    if (data[0] == 'V' && data[1] == 'I' && data[2] == 'D') {
+        MutexLock lk(g_frame_mtx);
+        if (g_media_decoder.decodeVideoPacket(data + 4, (size_t)(len - 4), g_frame_rgba.data())) {
+            g_frame_dirty = true;
+            g_has_real_video_frame = true;
+            MutexLock slk(g_stats_mtx);
+            g_stats.frames_decoded++;
+        }
+    } else if (data[0] == 'A' && data[1] == 'U' && data[2] == 'D') {
+        g_media_decoder.decodeAndPlayAudio(data + 4, (size_t)(len - 4));
+    }
+
 }
 static std::string g_selected_server = "";
 static std::string g_selected_provider = "GFN";
