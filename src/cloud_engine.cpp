@@ -614,7 +614,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         return 0;
     }
 std::string session_ip = json_get_string(res, "ip");
-}
 
     // Polling da fila até a sessão ficar pronta (status == 2)
     std::string signaling_url;
