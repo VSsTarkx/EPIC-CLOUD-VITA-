@@ -62,7 +62,6 @@ static std::string g_access_token = "";
 static std::string g_refresh_token = "";
 static std::string g_id_token = "";
 static std::string g_device_code = "";
-static std::string g_code_verifier = "";
 static int g_poll_interval = 5;
 static uint64_t g_last_poll_tick = 0;
 
@@ -132,7 +131,7 @@ static std::string get_vita_device_uuid() {
     uint32_t s1 = (uint32_t)(tick.tick ^ 0xA511E9B3ULL);
     uint32_t s2 = (uint32_t)((tick.tick >> 16) ^ 0x63D83595ULL);
     uint32_t s3 = (uint32_t)((tick.tick >> 32) ^ 0x9E3779B9ULL);
-    char uuid[40];
+    char uuid[64];
     snprintf(uuid, sizeof(uuid), "%08x-%04x-4%03x-a%03x-%08x%04x",
              s1, (s2 >> 16) & 0xFFFF, s2 & 0x0FFF, (s3 >> 16) & 0x0FFF, s3 ^ 0x13579BDF, s1 & 0xFFFF);
     cached_uuid = uuid;
@@ -142,6 +141,39 @@ static std::string get_vita_device_uuid() {
         sceIoClose(fd);
     }
     return cached_uuid;
+}
+
+static void save_tokens_to_disk() {
+    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
+    std::string q = "\"";
+    std::string data = "{"
+        + q + "access_token" + q + ":" + q + g_access_token + q + ","
+        + q + "refresh_token" + q + ":" + q + g_refresh_token + q + ","
+        + q + "id_token" + q + ":" + q + g_id_token + q
+        + "}";
+    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/gfn_tokens.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    if (fd >= 0) {
+        sceIoWrite(fd, data.c_str(), data.size());
+        sceIoClose(fd);
+    }
+}
+
+static void load_tokens_from_disk() {
+    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/gfn_tokens.json", SCE_O_RDONLY, 0777);
+    if (fd >= 0) {
+        char buf[8192] = {};
+        int r = sceIoRead(fd, buf, sizeof(buf) - 1);
+        sceIoClose(fd);
+        if (r > 0) {
+            std::string s(buf, r);
+            std::string at = json_get_string(s, "access_token");
+            std::string rt = json_get_string(s, "refresh_token");
+            std::string it = json_get_string(s, "id_token");
+            if (!at.empty()) g_access_token = at;
+            if (!rt.empty()) g_refresh_token = rt;
+            if (!it.empty()) g_id_token = it;
+        }
+    }
 }
 
 static size_t curl_write_cb(void* contents, size_t size, size_t nmemb, void* userp) {
@@ -169,7 +201,7 @@ static std::string vita_resolve_host_ip(const std::string& host) {
     int res = sceNetResolverStartNtoa(rid, host.c_str(), &addr, 5000000, 2, 0);
     sceNetResolverDestroy(rid);
     if (res < 0) return "";
-    char ip_str[32] = {};
+    char ip_str[64] = {};
     sceNetInetNtop(SCE_NET_AF_INET, &addr, ip_str, sizeof(ip_str));
     return std::string(ip_str);
 }
@@ -188,14 +220,17 @@ static std::string http_json_call(const std::string& url, const std::string& met
         headers = curl_slist_append(headers, ct.c_str());
     }
 
-               headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
+    std::string login_domain = "login.";
+    login_domain += "nvidia.com";
+    bool is_login = (url.find(login_domain) != std::string::npos);
+
+    headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
     headers = curl_slist_append(headers, "Referer: https://geforcenow.com");
     std::string h_did = "x-device-id: " + get_vita_device_uuid();
     headers = curl_slist_append(headers, h_did.c_str());
 
-    bool is_auth_req = (url.find("/device/authorize") != std::string::npos || url.find("/token") != std::string::npos);
-
-    if (is_auth_req) {
+    if (is_login) {
+        // Cabeçalhos exatos do Steam Deck (auth.rs) que geram o QR Code
         headers = curl_slist_append(headers, "nv-client-id: q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U");
         headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
         headers = curl_slist_append(headers, "nv-client-type: BROWSER");
@@ -205,164 +240,117 @@ static std::string http_json_call(const std::string& url, const std::string& met
         headers = curl_slist_append(headers, "nv-device-type: CONSOLE");
         headers = curl_slist_append(headers, "nv-device-model: STEAMDECK");
         headers = curl_slist_append(headers, "nv-device-make: VALVE");
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (X11; Linux x86_64; Steam Deck) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
     } else {
+        // Cabeçalhos exatos de sessão CloudMatch (headers.rs)
         headers = curl_slist_append(headers, "nv-browser-type: CHROME");
         headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
         headers = curl_slist_append(headers, "nv-client-type: BROWSER");
         headers = curl_slist_append(headers, "nv-client-version: 2.0.89.154");
         headers = curl_slist_append(headers, "nv-device-make: UNKNOWN");
         headers = curl_slist_append(headers, "nv-device-model: UNKNOWN");
-        headers = curl_slist_append(headers, "nv-device-os: WINDOWS");
-        headers = curl_slist_append(headers, "nv-device-type: DESKTOP");
-        std::string h_cid = "nv-client-id: " + get_vita_device_uuid();
-        headers = curl_slist_append(headers, h_cid.c_str());
-    }
-
-    if (!auth_header.empty()) {
-        std::string au = "Authorization: " + auth_header;
-        headers = curl_slist_append(headers, au.c_str());
-    }
-
-    struct curl_slist* dns_list = nullptr;
-    std::string host = extract_host_from_url(url);
-    std::string ip = vita_resolve_host_ip(host);
-    if (!host.empty() && !ip.empty()) {
-        std::string entry = host + ":443:" + ip;
-        dns_list = curl_slist_append(dns_list, entry.c_str());
-        curl_easy_setopt(curl, CURLOPT_RESOLVE, dns_list);
-    }
-
-    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
-    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2TLS);
-    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    if (is_auth_req) {
-        curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (X11; Linux x86_64; Steam Deck) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
-    } else {
-        curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36");
-    }
-
-    if (method == "POST") {
-        curl_easy_setopt(curl, CURLOPT_POST, 1L);
-        curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
-        curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
-    } else if (method == "DELETE") {
-        curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
-    }
-
-    curl_easy_perform(curl);
-    curl_slist_free_all(headers);
-    if (dns_list) curl_slist_free_all(dns_list);
-    curl_easy_cleanup(curl);
-    return response;
+headers = curl_slist_append(headers, "nv-device-os: WINDOWS");
+headers = curl_slist_append(headers, "nv-device-type: DESKTOP");
+std::string h_cid = "nv-client-id: " + get_vita_device_uuid();
+headers = curl_slist_append(headers, h_cid.c_str());
+curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36");
 }
-static bool init_audio_pipeline() {
-    g_audio_port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_MAIN, 960, 48000, SCE_AUDIO_OUT_MODE_STEREO);
-    if (g_audio_port < 0) return false;
-    int vols[2] = {SCE_AUDIO_VOLUME_0DB, SCE_AUDIO_VOLUME_0DB};
-    sceAudioOutSetVolume(g_audio_port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vols);
-    int err = 0;
-    g_opus_dec = opus_decoder_create(48000, 2, &err);
-    return (err == OPUS_OK && g_opus_dec != nullptr);
+if (!auth_header.empty()) {
+std::string au = "Authorization: " + auth_header;
+headers = curl_slist_append(headers, au.c_str());
 }
-
+struct curl_slist* dns_list = nullptr;
+std::string host = extract_host_from_url(url);
+std::string ip = vita_resolve_host_ip(host);
+if (!host.empty() && !ip.empty()) {
+std::string entry = host + ":443:" + ip;
+dns_list = curl_slist_append(dns_list, entry.c_str());
+curl_easy_setopt(curl, CURLOPT_RESOLVE, dns_list);
+}
+curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
+curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+if (method == "POST") {
+curl_easy_setopt(curl, CURLOPT_POST, 1L);
+curl_easy_setopt(curl, CURLOPT_POSTREDIR, CURL_REDIR_POST_ALL);
+curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
+curl_easy_setopt(curl, CURLOPT_COPYPOSTFIELDS, body.c_str());
+} else if (method == "DELETE") {
+curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "DELETE");
+}
+curl_easy_perform(curl);
+curl_slist_free_all(headers);
+if (dns_list) curl_slist_free_all(dns_list);
+curl_easy_cleanup(curl);
+return response;
+}
+static std::string resolve_gfn_app_id(const std::string& title) {
+if (title.find("Fortnite") != std::string::npos) return "100083111";
+if (title.find("Rocket League") != std::string::npos) return "100081611";
+if (title.find("Genshin") != std::string::npos) return "100668411";
+if (title.find("Apex") != std::string::npos) return "100450111";
+if (title.find("Counter-Strike") != std::string::npos || title.find("CS2") != std::string::npos) return "100001111";
+if (title.find("Cyberpunk") != std::string::npos) return "100602411";
+if (title.find("Witcher") != std::string::npos) return "100028111";
+if (title.find("Fall Guys") != std::string::npos) return "100689611";
+if (title.find("Alan Wake") != std::string::npos) return "102348211";
+if (title.find("Control") != std::string::npos) return "100353411";
+return "100083111";
+}
+static void init_audio_pipeline() {
+int err = 0;
+g_opus_dec = opus_decoder_create(48000, 2, &err);
+g_audio_port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_MAIN, 960, 48000, SCE_AUDIO_OUT_MODE_STEREO);
+}
 static void shutdown_audio_pipeline() {
-    if (g_opus_dec) { opus_decoder_destroy(g_opus_dec); g_opus_dec = nullptr; }
-    if (g_audio_port >= 0) { sceAudioOutReleasePort(g_audio_port); g_audio_port = -1; }
+if (g_audio_port >= 0) {
+sceAudioOutReleasePort(g_audio_port);
+g_audio_port = -1;
 }
-
-static bool init_udp_socket() {
-    g_udp_sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (g_udp_sock < 0) return false;
-    int flags = fcntl(g_udp_sock, F_GETFL, 0);
-    fcntl(g_udp_sock, F_SETFL, flags | O_NONBLOCK);
-    struct sockaddr_in local = {};
-    local.sin_family = AF_INET;
-    local.sin_addr.s_addr = htonl(INADDR_ANY);
-    local.sin_port = htons(0);
-    bind(g_udp_sock, (struct sockaddr*)&local, sizeof(local));
-    return true;
+if (g_opus_dec) {
+opus_decoder_destroy(g_opus_dec);
+g_opus_dec = nullptr;
 }
-
+}
+static void init_udp_socket() {
+g_udp_sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+if (g_udp_sock >= 0) {
+int flags = fcntl(g_udp_sock, F_GETFL, 0);
+fcntl(g_udp_sock, F_SETFL, flags | O_NONBLOCK);
+}
+}
 static void close_udp_socket() {
-    if (g_udp_sock >= 0) { close(g_udp_sock); g_udp_sock = -1; }
-    g_has_media_peer = false;
+if (g_udp_sock >= 0) {
+close(g_udp_sock);
+g_udp_sock = -1;
 }
-
-static void save_tokens_to_disk() {
-    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
-    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/gfn_auth.txt", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-    if (fd >= 0) {
-        std::string out = g_access_token + "\n" + g_refresh_token + "\n" + g_id_token + "\n";
-        sceIoWrite(fd, out.c_str(), out.size());
-        sceIoClose(fd);
-    }
+g_has_media_peer = false;
 }
-
-static void load_tokens_from_disk() {
-    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/gfn_auth.txt", SCE_O_RDONLY, 0777);
-    if (fd < 0) return;
-    char buf[8192] = {};
-    int r = sceIoRead(fd, buf, sizeof(buf) - 1);
-    sceIoClose(fd);
-    if (r <= 0) return;
-    std::string data(buf, r);
-    size_t p1 = data.find('\n');
-    if (p1 != std::string::npos) {
-        g_access_token = data.substr(0, p1);
-        size_t p2 = data.find('\n', p1 + 1);
-        if (p2 != std::string::npos) {
-            g_refresh_token = data.substr(p1 + 1, p2 - (p1 + 1));
-            size_t p3 = data.find('\n', p2 + 1);
-            if (p3 != std::string::npos) g_id_token = data.substr(p2 + 1, p3 - (p2 + 1));
-            else g_id_token = data.substr(p2 + 1);
-        } else {
-            g_refresh_token = data.substr(p1 + 1);
-        }
-    }
-}
-
-static std::string resolve_gfn_app_id(const std::string& app_name) {
-    if (app_name.find("Fortnite") != std::string::npos) return "100083111";
-    if (app_name.find("Rocket") != std::string::npos) return "100083211";
-    if (app_name.find("Genshin") != std::string::npos) return "100083311";
-    if (app_name.find("Cyberpunk") != std::string::npos) return "100083411";
-    if (app_name.find("Apex") != std::string::npos) return "100083511";
-    if (app_name.find("Counter") != std::string::npos) return "100083611";
-    bool all_digits = !app_name.empty();
-    for (char c : app_name) {
-        if (c < '0' || c > '9') { all_digits = false; break; }
-    }
-    return all_digits ? app_name : "100083111";
-}
-
 static void decode_incoming_media_packet(const uint8_t* data, int len) {
-    if (!data || len <= 12) return;
-    uint8_t pt = data[1] & 0x7F;
-
-    if (pt == 111 || (data[0] == 'A' && data[1] == 'U' && data[2] == 'D')) {
-        const uint8_t* opus_payload = (pt == 111) ? (data + 12) : (data + 4);
-        int opus_len = (pt == 111) ? (len - 12) : (len - 4);
-        if (opus_len > 0) {
-            g_media_decoder.decodeAndPlayAudio(opus_payload, static_cast<size_t>(opus_len));
-        }
-        return;
-    }
-
-    if (pt >= 96 && pt <= 105) {
-        const uint8_t* h264_payload = data + 12;
-        int h264_len = len - 12;
-        if (h264_len > 4) {
-            MutexLock lk(g_frame_mtx);
-            if (g_media_decoder.decodeVideoPacket(h264_payload, static_cast<size_t>(h264_len), g_frame_rgba.data())) {
-                g_has_real_video_frame = true;
-                g_frame_dirty = true;
-            }
-        }
-    }
+if (len <= 4) return;
+if (data[0] == 'V' && data[1] == 'I' && data[2] == 'D') {
+MutexLock lk(g_frame_mtx);
+if (g_media_decoder.decode_h264_nal(data + 4, len - 4, g_frame_rgba.data())) {
+g_frame_dirty = true;
+g_has_real_video_frame = true;
+MutexLock slk(g_stats_mtx);
+g_stats.frames_decoded++;
 }
-
+} else if (data[0] == 'A' && data[1] == 'U' && data[2] == 'D' && g_opus_dec && g_audio_port >= 0) {
+int16_t pcm[960 * 2];
+int samples = opus_decode(g_opus_dec, data + 4, len - 4, pcm, 960, 0);
+if (samples > 0) {
+sceAudioOutOutput(g_audio_port, pcm);
+}
+}
+}
 static std::string g_selected_server = "";
 static std::string g_selected_provider = "GFN";
 static std::string g_game_title = "Fortnite";
@@ -379,7 +367,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         g_stats.frames_decoded = 0;
     }
 
-       std::string host_prod = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
+    std::string host_prod = std::string("https://") + "prod.cloudmatchbeta.nvidiagrid.net";
     std::string host_abya = std::string("https://") + "sa-south-1.cloudmatchbeta.nvidiagrid.net";
     std::string host_mia  = std::string("https://") + "np-mia-04.cloudmatchbeta.nvidiagrid.net";
 
@@ -392,7 +380,10 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         active_host = g_selected_server;
     }
 
-    std::string auth = g_access_token.empty() ? "" : ("GFNJWT " + g_access_token);
+    // Usa id_token prioritariamente para o GFNJWT
+    std::string active_tok = g_id_token.empty() ? g_access_token : g_id_token;
+    std::string auth = active_tok.empty() ? "" : ("GFNJWT " + active_tok);
+
     std::string server_info = http_json_call(active_host + "/v2/serverInfo", "GET", "", auth);
     if (server_info.empty() && active_host != host_prod) {
         active_host = host_prod;
@@ -414,7 +405,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     std::string payload = "{" + q + "sessionRequestData" + q + ":{"
         + q + "appId" + q + ":" + gfn_app_id + ","
         + q + "internalTitle" + q + ":null,"
-        + q + "availableSupportedControllers" + q + ":[1],"
+        + q + "availableSupportedControllers" + q + ":[],"
         + q + "networkTestSessionId" + q + ":null,"
         + q + "parentSessionId" + q + ":null,"
         + q + "clientIdentification" + q + ":" + q + "GFN-WEB" + q + ","
@@ -436,7 +427,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "useOps" + q + ":true,"
             + q + "audioMode" + q + ":2,"
             + q + "metaData" + q + ":[{" + q + "key" + q + ":" + q + "SubSessionId" + q + "," + q + "value" + q + ":" + q + dev_uuid + q + "},{" + q + "key" + q + ":" + q + "BrowserType" + q + "," + q + "value" + q + ":" + q + "CHROME" + q + "},{" + q + "key" + q + ":" + q + "wssignaling" + q + "," + q + "value" + q + ":" + q + "1" + q + "}],"
-            + q + "sdrHdrMode" + q + ":0,"
             + q + "surroundAudioInfo" + q + ":0,"
             + q + "remoteControllersBitmap" + q + ":1,"
             + q + "clientTimezoneOffset" + q + ":-10800,"
@@ -588,88 +578,75 @@ void cloud_engine_shutdown() {
         sceKernelDeleteThread(g_worker_thid);
         g_worker_thid = -1;
     }
-    shutdown_audio_pipeline();
-    g_media_decoder.shutdown();
-    if (g_stats_mtx >= 0) sceKernelDeleteMutex(g_stats_mtx);
-    if (g_frame_mtx >= 0) sceKernelDeleteMutex(g_frame_mtx);
-    curl_global_cleanup();
+shutdown_audio_pipeline();
+g_media_decoder.shutdown();
+if (g_stats_mtx >= 0) sceKernelDeleteMutex(g_stats_mtx);
+if (g_frame_mtx >= 0) sceKernelDeleteMutex(g_frame_mtx);
+curl_global_cleanup();
 }
-
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
-    std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
-    std::string idp_id = "PDiAhv2kJTFeQ7WOPqiQ2tRZ7lGhR2X11dXvM4TZSxg";
-    std::string dev_id = get_vita_device_uuid();
-
-    std::string h = "login.";
-    h += "nvidia.com";
-    std::string url = "https://" + h + "/device/authorize";
-
-    std::string body = "client_id=" + client_id
-        + "&scope=openid%20consent%20email%20tk_client%20age"
-        + "&device_id=" + dev_id
-        + "&display_name=EpicVitaCloud"
-        + "&idp_id=" + idp_id;
-
-    std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
-
-    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
-    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/login_debug.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
-    if (fd >= 0) {
-        sceIoWrite(fd, res.c_str(), res.size());
-        sceIoClose(fd);
-    }
-
-    std::string dc = json_get_string(res, "device_code");
-    std::string uc = json_get_string(res, "user_code");
-    std::string vu = json_get_string(res, "verification_uri_complete");
-    if (vu.empty()) vu = json_get_string(res, "verification_uri");
-    int iv = json_get_int(res, "interval", 5);
-
-    out_login.device_code = dc;
-    out_login.user_code = uc.empty() ? "ERRO-REDE" : uc;
-    out_login.verification_url = vu.empty() ? "https://nvidia.com" : vu;
-    out_login.active = !dc.empty();
-    out_login.status_text = dc.empty() ? "Falha ao obter codigo NVIDIA" : "Escaneie o QR Code ou digite o codigo";
-
-    g_device_code = dc;
-    g_login_code = out_login.user_code;
-    g_login_url = out_login.verification_url;
-    g_poll_interval = (iv > 0) ? iv : 5;
-    return out_login.active;
+std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
+std::string idp_id = "PDiAhv2kJTFeQ7WOPqiQ2tRZ7lGhR2X11dXvM4TZSxg";
+std::string dev_id = get_vita_device_uuid();
+std::string h = "login.";
+h += "nvidia.com";
+std::string url = "https://" + h + "/device/authorize";
+std::string body = "client_id=" + client_id
++ "&scope=openid%20consent%20email%20tk_client%20age"
++ "&device_id=" + dev_id
++ "&display_name=OpenNOW%20Vita"
++ "&idp_id=" + idp_id;
+std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
+sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
+SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/login_debug.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+if (fd >= 0) {
+sceIoWrite(fd, res.c_str(), res.size());
+sceIoClose(fd);
 }
-
+std::string dc = json_get_string(res, "device_code");
+std::string uc = json_get_string(res, "user_code");
+std::string vu = json_get_string(res, "verification_uri_complete");
+if (vu.empty()) vu = json_get_string(res, "verification_uri");
+int iv = json_get_int(res, "interval", 5);
+out_login.device_code = dc;
+out_login.user_code = uc.empty() ? "ERRO-REDE" : uc;
+out_login.verification_url = vu.empty() ? (std::string("https://") + "nvidia.com") : vu;
+out_login.active = !dc.empty();
+out_login.status_text = dc.empty() ? "Falha ao obter codigo NVIDIA" : "Escaneie o QR Code ou digite o codigo";
+g_device_code = dc;
+g_login_code = out_login.user_code;
+g_login_url = out_login.verification_url;
+g_poll_interval = (iv > 0) ? iv : 5;
+return out_login.active;
+}
 bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
-    if (login.device_code.empty()) return false;
-    SceRtcTick now;
-    sceRtcGetCurrentTick(&now);
-    if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) return false;
-    g_last_poll_tick = now.tick;
-
-    std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
-    std::string h = "login.";
-    h += "nvidia.com";
-    std::string token_url = "https://" + h + "/token";
-
-    std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code"
-        "&device_code=" + login.device_code +
-        "&client_id=" + client_id;
-
-    std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
-    std::string at = json_get_string(res, "access_token");
-    if (!at.empty()) {
-        g_access_token = at;
-        g_refresh_token = json_get_string(res, "refresh_token");
-        g_id_token = json_get_string(res, "id_token");
-        save_tokens_to_disk();
-        // Importante: CloudMatch exige id_token como bearer (igual auth.rs)
-        out_access_token = g_id_token.empty() ? at : g_id_token;
-        out_user_name = json_get_string(res, "preferred_username");
-        if (out_user_name.empty()) out_user_name = "Usuario GFN";
-        login.active = false;
-        login.status_text = "Conectado!";
-        return true;
-    }
-    return false;
+if (login.device_code.empty()) return false;
+SceRtcTick now;
+sceRtcGetCurrentTick(&now);
+if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) return false;
+g_last_poll_tick = now.tick;
+std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
+std::string h = "login.";
+h += "nvidia.com";
+std::string token_url = "https://" + h + "/token";
+std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code"
+"&device_code=" + login.device_code +
+"&client_id=" + client_id;
+std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
+std::string at = json_get_string(res, "access_token");
+if (!at.empty()) {
+g_access_token = at;
+g_refresh_token = json_get_string(res, "refresh_token");
+g_id_token = json_get_string(res, "id_token");
+save_tokens_to_disk();
+out_access_token = g_id_token.empty() ? at : g_id_token;
+out_user_name = json_get_string(res, "preferred_username");
+if (out_user_name.empty()) out_user_name = "Usuario GFN";
+login.active = false;
+login.status_text = "Conectado!";
+return true;
+}
+return false;
 }
 bool cloud_session_start(const std::string& provider,
 const std::string& server_host,
@@ -685,7 +662,8 @@ g_selected_server = server_host;
 g_cur_app_name = app_name.empty() ? game_title : app_name;
 g_game_title = game_title;
 if (!gfn_token.empty()) {
-g_access_token = gfn_token;
+if (g_id_token.empty()) g_id_token = gfn_token;
+if (g_access_token.empty()) g_access_token = gfn_token;
 save_tokens_to_disk();
 }
 {
