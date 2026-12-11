@@ -615,25 +615,27 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     }
 std::string session_ip = json_get_string(res, "ip");
 
-    // Polling da fila até a sessão ficar pronta (status == 2)
+        // Polling da fila até a sessão ficar pronta (status == 2)
     std::string signaling_url;
+    bool ws_tried = false;
     while (g_running && g_session_active && !g_stop_session_req) {
         std::string poll_res = http_json_call(active_host + "/v2/session/" + session_id, "GET", "", auth);
         int st = json_get_int(poll_res, "status", 0);
         int poll_sc = json_get_int(poll_res, "statusCode", 0);
-if (poll_sc != 0) {
-    std::string pdesc = json_get_string(poll_res, "statusDescription");
-    MutexLock lk(g_stats_mtx);
-    g_stats.state = CLOUD_STATE_ERROR;
-    g_stats.status_text = pdesc.empty() ? ("Erro polling: " + std::to_string(poll_sc)) : ("GFN: " + pdesc);
-    g_session_active = false;
-    return 0;
-}
+        if (poll_sc != 0) {
+            std::string pdesc = json_get_string(poll_res, "statusDescription");
+            MutexLock lk(g_stats_mtx);
+            g_stats.state = CLOUD_STATE_ERROR;
+            g_stats.status_text = pdesc.empty() ? ("Erro polling: " + std::to_string(poll_sc)) : ("GFN: " + pdesc);
+            g_session_active = false;
+            return 0;
+        }
 
         int qpos = json_get_int(poll_res, "queuePosition", 0);
         int eta = json_get_int(poll_res, "seatSetupEta", 0);
         std::string sig = json_get_string(poll_res, "signalingUrl");
         if (!sig.empty()) signaling_url = sig;
+
         SceUID pfd = sceIoOpen("ux0:data/EpicVitaCloud/poll_session.json",
                                SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
         if (pfd >= 0) {
@@ -641,14 +643,14 @@ if (poll_sc != 0) {
             sceIoClose(pfd);
         }
 
-       std::string media_ip = json_get_string(poll_res, "ip");
-       if (media_ip.empty()) media_ip = session_ip;
-
+        std::string media_ip = json_get_string(poll_res, "ip");
+        if (media_ip.empty()) media_ip = session_ip;
+        if (!ws_tried && (!signaling_url.empty() || !media_ip.empty())) {
+            ws_tried = true;
             std::string target_ws = !signaling_url.empty()
                 ? signaling_url
                 : ("wss://" + media_ip + ":443/nvst/");
             run_webrtc_signaling_loop(target_ws, session_id, auth);
-            break;
         }
 
         if (st == 2) {
