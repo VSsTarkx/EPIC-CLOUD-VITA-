@@ -188,10 +188,22 @@ static std::string http_json_call(const std::string& url, const std::string& met
         headers = curl_slist_append(headers, ct.c_str());
     }
 
-        // Envia cabeçalhos GFN apenas quando NÃO for requisição de login OAuth
-    if (url.find("/oauth/") == std::string::npos) {
-        headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
-        headers = curl_slist_append(headers, "Referer: https://geforcenow.com");
+           headers = curl_slist_append(headers, "Origin: https://play.geforcenow.com");
+    headers = curl_slist_append(headers, "Referer: https://play.geforcenow.com");
+    std::string h_did = "x-device-id: " + get_vita_device_uuid();
+    headers = curl_slist_append(headers, h_did.c_str());
+
+    if (url.find("/device/authorize") != std::string::npos || url.find("/token") != std::string::npos) {
+        headers = curl_slist_append(headers, "nv-client-id: q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U");
+        headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
+        headers = curl_slist_append(headers, "nv-client-type: BROWSER");
+        headers = curl_slist_append(headers, "nv-client-platform-name: browser");
+        headers = curl_slist_append(headers, "nv-browser-type: CHROME");
+        headers = curl_slist_append(headers, "nv-device-os: STEAMOS");
+        headers = curl_slist_append(headers, "nv-device-type: CONSOLE");
+        headers = curl_slist_append(headers, "nv-device-model: STEAMDECK");
+        headers = curl_slist_append(headers, "nv-device-make: VALVE");
+    } else {
         headers = curl_slist_append(headers, "nv-browser-type: CHROME");
         headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
         headers = curl_slist_append(headers, "nv-client-type: BROWSER");
@@ -200,11 +212,8 @@ static std::string http_json_call(const std::string& url, const std::string& met
         headers = curl_slist_append(headers, "nv-device-model: UNKNOWN");
         headers = curl_slist_append(headers, "nv-device-os: WINDOWS");
         headers = curl_slist_append(headers, "nv-device-type: DESKTOP");
-
         std::string h_cid = "nv-client-id: " + get_vita_device_uuid();
-        std::string h_did = "x-device-id: " + get_vita_device_uuid();
         headers = curl_slist_append(headers, h_cid.c_str());
-        headers = curl_slist_append(headers, h_did.c_str());
     }
 
     if (!auth_header.empty()) {
@@ -587,42 +596,80 @@ void cloud_engine_shutdown() {
 }
 
 bool cloud_gfn_start_device_login(GfnDeviceLogin& out_login) {
-    std::string client_id = "611085865043652608";
-    g_code_verifier = "epicvitacloud_pkce_verifier_string_0123456789abcdef";
-    std::string h = "login.nvgs.";
+    std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
+    std::string idp_id = "PDiAhv2kJTFeQ7WOPqiQ2tRZ7lGhR2X11dXvM4TZSxg";
+    std::string dev_id = get_vita_device_uuid();
+
+    std::string h = "login.";
     h += "nvidia.com";
-    std::string url = "https://" + h + "/v1/device/authorize";
-    
-    std::string q = "\"";
-    std::string body = "{"
-        + q + "client_id" + q + ":" + q + client_id + q + ","
-        + q + "scope" + q + ":" + q + "openid profile email offline_access" + q + ","
-        + q + "code_challenge" + q + ":" + q + g_code_verifier + q + ","
-        + q + "code_challenge_method" + q + ":" + q + "plain" + q
-        + "}";
-    std::string res = http_json_call(url, "POST", body, "", "application/json");
-    
+    std::string url = "https://" + h + "/device/authorize";
+
+    std::string body = "client_id=" + client_id
+        + "&scope=openid%20consent%20email%20tk_client%20age"
+        + "&device_id=" + dev_id
+        + "&display_name=EpicVitaCloud"
+        + "&idp_id=" + idp_id;
+
+    std::string res = http_json_call(url, "POST", body, "", "application/x-www-form-urlencoded");
+
     sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
     SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/login_debug.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
     if (fd >= 0) {
         sceIoWrite(fd, res.c_str(), res.size());
         sceIoClose(fd);
     }
-std::string dc = json_get_string(res, "device_code");
-std::string uc = json_get_string(res, "user_code");
-std::string vu = json_get_string(res, "verification_uri_complete");
-if (vu.empty()) vu = json_get_string(res, "verification_uri");
-int iv = json_get_int(res, "interval", 5);
-out_login.device_code = dc;
-out_login.user_code = uc.empty() ? "ERRO-REDE" : uc;
-out_login.verification_url = vu.empty() ? "https://nvidia.com" : vu;
-out_login.active = !dc.empty();
-out_login.status_text = dc.empty() ? "Falha ao obter codigo NVIDIA" : "Escaneie o QR Code ou digite o codigo";
-g_device_code = dc;
-g_login_code = out_login.user_code;
-g_login_url = out_login.verification_url;
-g_poll_interval = (iv > 0) ? iv : 5;
-return out_login.active;
+
+    std::string dc = json_get_string(res, "device_code");
+    std::string uc = json_get_string(res, "user_code");
+    std::string vu = json_get_string(res, "verification_uri_complete");
+    if (vu.empty()) vu = json_get_string(res, "verification_uri");
+    int iv = json_get_int(res, "interval", 5);
+
+    out_login.device_code = dc;
+    out_login.user_code = uc.empty() ? "ERRO-REDE" : uc;
+    out_login.verification_url = vu.empty() ? "https://nvidia.com" : vu;
+    out_login.active = !dc.empty();
+    out_login.status_text = dc.empty() ? "Falha ao obter codigo NVIDIA" : "Escaneie o QR Code ou digite o codigo";
+
+    g_device_code = dc;
+    g_login_code = out_login.user_code;
+    g_login_url = out_login.verification_url;
+    g_poll_interval = (iv > 0) ? iv : 5;
+    return out_login.active;
+}
+
+bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
+    if (login.device_code.empty()) return false;
+    SceRtcTick now;
+    sceRtcGetCurrentTick(&now);
+    if ((now.tick - g_last_poll_tick) < (uint64_t)g_poll_interval * 1000000ULL) return false;
+    g_last_poll_tick = now.tick;
+
+    std::string client_id = "q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U";
+    std::string h = "login.";
+    h += "nvidia.com";
+    std::string token_url = "https://" + h + "/token";
+
+    std::string body = "grant_type=urn:ietf:params:oauth:grant-type:device_code"
+        "&device_code=" + login.device_code +
+        "&client_id=" + client_id;
+
+    std::string res = http_json_call(token_url, "POST", body, "", "application/x-www-form-urlencoded");
+    std::string at = json_get_string(res, "access_token");
+    if (!at.empty()) {
+        g_access_token = at;
+        g_refresh_token = json_get_string(res, "refresh_token");
+        g_id_token = json_get_string(res, "id_token");
+        save_tokens_to_disk();
+        // Importante: CloudMatch exige id_token como bearer (igual auth.rs)
+        out_access_token = g_id_token.empty() ? at : g_id_token;
+        out_user_name = json_get_string(res, "preferred_username");
+        if (out_user_name.empty()) out_user_name = "Usuario GFN";
+        login.active = false;
+        login.status_text = "Conectado!";
+        return true;
+    }
+    return false;
 }
 bool cloud_gfn_poll_device_login(GfnDeviceLogin& login, std::string& out_access_token, std::string& out_user_name) {
 if (login.device_code.empty()) return false;
