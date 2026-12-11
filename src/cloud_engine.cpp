@@ -527,9 +527,10 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     std::string dev_uuid = get_vita_device_uuid();
 
     // Payload exato compatível com OpenNOW Vita (nv-client-version: 2.0.89.154)
-        std::string q = "\"";
+         std::string q = "\"";
     std::string payload = "{" + q + "sessionRequestData" + q + ":{"
         + q + "appId" + q + ":" + gfn_app_id + ","
+        + q + "externalAppId" + q + ":null,"
         + q + "internalTitle" + q + ":null,"
         + q + "availableSupportedControllers" + q + ":[],"
         + q + "networkTestSessionId" + q + ":null,"
@@ -540,6 +541,17 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         + q + "sdkVersion" + q + ":" + q + "1.0" + q + ","
         + q + "streamerVersion" + q + ":" + q + "1" + q + ","
         + q + "clientPlatformName" + q + ":" + q + "browser" + q + ","
+        + q + "preferredController" + q + ":0,"
+        + q + "requestedAudioFormat" + q + ":0,"
+        + q + "enablePersistingInGameSettings" + q + ":false,"
+        + q + "userAge" + q + ":0,"
+        + q + "transport" + q + ":null,"
+        + q + "rigId" + q + ":null,"
+        + q + "networkSlicing" + q + ":null,"
+        + q + "useOps" + q + ":true,"
+        + q + "audioMode" + q + ":2,"
+        + q + "sdrHdrMode" + q + ":0,"
+        + q + "clientDisplayHdrCapabilities" + q + ":null,"
         + q + "clientRequestMonitorSettings" + q + ":[{"
             + q + "monitorId" + q + ":0,"
             + q + "positionX" + q + ":0,"
@@ -554,9 +566,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
             + q + "audioMode" + q + ":2"
         + "}],"
         + q + "metaData" + q + ":[{" + q + "key" + q + ":" + q + "SubSessionId" + q + "," + q + "value" + q + ":" + q + dev_uuid + q + "},{" + q + "key" + q + ":" + q + "BrowserType" + q + "," + q + "value" + q + ":" + q + "CHROME" + q + "},{" + q + "key" + q + ":" + q + "wssignaling" + q + "," + q + "value" + q + ":" + q + "1" + q + "}],"
-        + q + "sdrHdrMode" + q + ":0,"
-        + q + "useOps" + q + ":true,"
-        + q + "audioMode" + q + ":2,"
         + q + "surroundAudioInfo" + q + ":0,"
         + q + "remoteControllersBitmap" + q + ":1,"
         + q + "clientTimezoneOffset" + q + ":-10800,"
@@ -564,14 +573,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         + q + "appLaunchMode" + q + ":1,"
         + q + "launchSource" + q + ":" + q + "External" + q + ","
         + q + "gameAccountId" + q + ":null,"
-        + q + "externalAppId" + q + ":null,"
-        + q + "rigId" + q + ":null,"
-        + q + "transport" + q + ":null,"
-        + q + "networkSlicing" + q + ":null,"
-        + q + "userAge" + q + ":26,"
-        + q + "preferredController" + q + ":2,"
-        + q + "requestedAudioFormat" + q + ":0,"
-        + q + "enablePersistingInGameSettings" + q + ":true,"
         + q + "requestedStreamingFeatures" + q + ":{"
             + q + "reflex" + q + ":false,"
             + q + "bitDepth" + q + ":0,"
@@ -589,7 +590,6 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         + q + "accountLinked" + q + ":true,"
         + q + "partnerCustomData" + q + ":" + q + q
     + "}}";
-
 
     sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
     SceUID req_fd = sceIoOpen("ux0:data/EpicVitaCloud/req_payload.json", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
