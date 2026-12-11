@@ -188,12 +188,14 @@ static std::string http_json_call(const std::string& url, const std::string& met
         headers = curl_slist_append(headers, ct.c_str());
     }
 
-           headers = curl_slist_append(headers, "Origin: https://play.geforcenow.com");
-    headers = curl_slist_append(headers, "Referer: https://play.geforcenow.com");
+               headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
+    headers = curl_slist_append(headers, "Referer: https://geforcenow.com");
     std::string h_did = "x-device-id: " + get_vita_device_uuid();
     headers = curl_slist_append(headers, h_did.c_str());
 
-    if (url.find("/device/authorize") != std::string::npos || url.find("/token") != std::string::npos) {
+    bool is_auth_req = (url.find("/device/authorize") != std::string::npos || url.find("/token") != std::string::npos);
+
+    if (is_auth_req) {
         headers = curl_slist_append(headers, "nv-client-id: q61ddeJrVt7O90Nl-P-N7I36yctih4Ml6FyXLrb6j-U");
         headers = curl_slist_append(headers, "nv-client-streamer: WEBRTC");
         headers = curl_slist_append(headers, "nv-client-type: BROWSER");
@@ -232,15 +234,13 @@ static std::string http_json_call(const std::string& url, const std::string& met
 
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_2TLS);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36");
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_cb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+    if (is_auth_req) {
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (X11; Linux x86_64; Steam Deck) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36");
+    } else {
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36");
+    }
 
     if (method == "POST") {
         curl_easy_setopt(curl, CURLOPT_POST, 1L);
