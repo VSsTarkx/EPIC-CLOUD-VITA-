@@ -466,12 +466,12 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         sceIoClose(post_fd);
     }
 
-    int post_err = json_get_int(res, "errorCode", 0);
-    int post_status_code = json_get_int(res, "statusCode", 0);
+       int post_err = json_get_int(res, "errorCode", 0);
     std::string post_desc = json_get_string(res, "statusDescription");
     std::string session_id = json_get_string(res, "sessionId");
 
-    if (session_id.empty() || post_err != 0 || post_status_code != 0) {
+    // Só é erro real se NÃO vier sessionId ou se errorCode != 0
+    if (session_id.empty() || post_err != 0) {
         MutexLock lk(g_stats_mtx);
         g_stats.state = CLOUD_STATE_ERROR;
         if (!post_desc.empty()) {
@@ -479,7 +479,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         } else if (res.empty()) {
             g_stats.status_text = "Erro de rede / sem resposta do servidor";
         } else {
-            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err != 0 ? post_err : post_status_code) + ")";
+            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err) + ")";
         }
         g_session_active = false;
         return 0;
