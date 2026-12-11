@@ -599,8 +599,8 @@ static int cloud_worker_thread(SceSize args, void* argp) {
     std::string post_desc = json_get_string(res, "statusDescription");
     std::string session_id = json_get_string(res, "sessionId");
 
-    // Só é erro real se NÃO vier sessionId ou se errorCode != 0
-    if (session_id.empty() || post_err != 0) {
+      // Só aborta se NÃO veio sessionId ou se veio erro fatal sem sessão criada
+    if (session_id.empty()) {
         MutexLock lk(g_stats_mtx);
         g_stats.state = CLOUD_STATE_ERROR;
         if (!post_desc.empty()) {
@@ -608,12 +608,19 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         } else if (res.empty()) {
             g_stats.status_text = "Erro de rede / sem resposta do servidor";
         } else {
-            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err) + ")";
+            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err != 0 ? post_err : post_status_code) + ")";
         }
         g_session_active = false;
         return 0;
     }
-std::string session_ip = json_get_string(res, "ip");
+
+    // Usa o serverId exato retornado pelo POST (ex: NP-MIA-04 -> np-mia-04.cloudmatchbeta.nvidiagrid.net)
+    std::string srv_id = json_get_string(res, "serverId");
+    if (!srv_id.empty()) {
+        std::string lower_srv = srv_id;
+        for (char& c : lower_srv) c = (char)tolower((unsigned char)c);
+        active_host = std::string("https://") + lower_srv + ".cloudmatchbeta.nvidiagrid.net";
+    }
 
         // Polling da fila até a sessão ficar pronta (status == 2)
     std::string signaling_url;
@@ -621,15 +628,6 @@ std::string session_ip = json_get_string(res, "ip");
     while (g_running && g_session_active && !g_stop_session_req) {
         std::string poll_res = http_json_call(active_host + "/v2/session/" + session_id, "GET", "", auth);
         int st = json_get_int(poll_res, "status", 0);
-        int poll_sc = json_get_int(poll_res, "statusCode", 0);
-        if (poll_sc != 0) {
-            std::string pdesc = json_get_string(poll_res, "statusDescription");
-            MutexLock lk(g_stats_mtx);
-            g_stats.state = CLOUD_STATE_ERROR;
-            g_stats.status_text = pdesc.empty() ? ("Erro polling: " + std::to_string(poll_sc)) : ("GFN: " + pdesc);
-            g_session_active = false;
-            return 0;
-        }
 
         int qpos = json_get_int(poll_res, "queuePosition", 0);
         int eta = json_get_int(poll_res, "seatSetupEta", 0);
@@ -643,8 +641,12 @@ std::string session_ip = json_get_string(res, "ip");
             sceIoClose(pfd);
         }
 
-        std::string media_ip = json_get_string(poll_res, "ip");
-        if (media_ip.empty()) media_ip = session_ip;
+               std::string media_ip = "";
+        size_t ci_pos = poll_res.find("\"connectionInfo\"");
+        if (ci_pos != std::string::npos) {
+            media_ip = json_get_string(poll_res.substr(ci_pos), "ip");
+        }
+
         if (!ws_tried && (!signaling_url.empty() || !media_ip.empty())) {
             ws_tried = true;
             std::string target_ws = !signaling_url.empty()
