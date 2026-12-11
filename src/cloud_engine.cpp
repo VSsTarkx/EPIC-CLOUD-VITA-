@@ -608,7 +608,7 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         } else if (res.empty()) {
             g_stats.status_text = "Erro de rede / sem resposta do servidor";
         } else {
-            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err != 0 ? post_err : post_status_code) + ")";
+            g_stats.status_text = "Erro ao criar sessao (" + std::to_string(post_err) + ")";
         }
         g_session_active = false;
         return 0;
