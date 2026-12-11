@@ -351,6 +351,135 @@ static void decode_incoming_media_packet(const uint8_t* data, int len) {
 static std::string g_selected_server = "";
 static std::string g_selected_provider = "GFN";
 static std::string g_game_title = "Fortnite";
+static void log_webrtc_debug(const std::string& msg) {
+    sceIoMkdir("ux0:data/EpicVitaCloud", 0777);
+    SceUID fd = sceIoOpen("ux0:data/EpicVitaCloud/webrtc_debug.log",
+                          SCE_O_WRONLY | SCE_O_CREAT | SCE_O_APPEND, 0777);
+    if (fd >= 0) {
+        std::string line = msg + "\n";
+        sceIoWrite(fd, line.c_str(), line.size());
+        sceIoClose(fd);
+    }
+}
+
+static std::string build_vita_sdp_answer(const std::string& offer_sdp) {
+    // Extrai o ice-ufrag e ice-pwd básicos ou monta resposta compatível com H264 + Opus
+    std::string ufrag = "vita" + get_vita_device_uuid().substr(0, 8);
+    std::string pwd   = get_vita_device_uuid().substr(0, 24);
+    (void)offer_sdp;
+
+    std::string sdp =
+        "v=0\r\n"
+        "o=- 4611731400430051336 2 IN IP4 127.0.0.1\r\n"
+        "s=-\r\n"
+        "t=0 0\r\n"
+        "a=group:BUNDLE 0 1 2\r\n"
+        "a=msid-semantic: WMS\r\n"
+        "m=video 9 UDP/TLS/RTP/SAVPF 96\r\n"
+        "c=IN IP4 0.0.0.0\r\n"
+        "a=rtcp:9 IN IP4 0.0.0.0\r\n"
+        "a=ice-ufrag:" + ufrag + "\r\n"
+        "a=ice-pwd:" + pwd + "\r\n"
+        "a=setup:active\r\n"
+        "a=mid:0\r\n"
+        "a=recvonly\r\n"
+        "a=rtcp-mux\r\n"
+        "a=rtpmap:96 H264/90000\r\n"
+        "a=fmtp:96 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f\r\n"
+        "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+        "c=IN IP4 0.0.0.0\r\n"
+        "a=rtcp:9 IN IP4 0.0.0.0\r\n"
+        "a=ice-ufrag:" + ufrag + "\r\n"
+        "a=ice-pwd:" + pwd + "\r\n"
+        "a=setup:active\r\n"
+        "a=mid:1\r\n"
+        "a=recvonly\r\n"
+        "a=rtcp-mux\r\n"
+        "a=rtpmap:111 opus/48000/2\r\n"
+        "m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"
+        "c=IN IP4 0.0.0.0\r\n"
+        "a=ice-ufrag:" + ufrag + "\r\n"
+        "a=ice-pwd:" + pwd + "\r\n"
+        "a=setup:active\r\n"
+        "a=mid:2\r\n"
+        "a=sctp-port:5000\r\n";
+    return sdp;
+}
+
+static void run_webrtc_signaling_loop(const std::string& ws_url,
+                                      const std::string& session_id,
+                                      const std::string& auth_header) {
+    CURL* curl = curl_easy_init();
+    if (!curl) return;
+
+    struct curl_slist* headers = nullptr;
+    headers = curl_slist_append(headers, "Origin: https://geforcenow.com");
+    std::string h_did = "x-device-id: " + get_vita_device_uuid();
+    headers = curl_slist_append(headers, h_did.c_str());
+    if (!auth_header.empty()) {
+        std::string au = "Authorization: " + auth_header;
+        headers = curl_slist_append(headers, au.c_str());
+    }
+
+    curl_easy_setopt(curl, CURLOPT_URL, ws_url.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+    curl_easy_setopt(curl, CURLOPT_CONNECT_ONLY, 2L); // Modo WebSocket libcurl
+
+    CURLcode res = curl_easy_perform(curl);
+    log_webrtc_debug("WS Connect (" + ws_url + ") code=" + std::to_string((int)res));
+
+    if (res == CURLE_OK) {
+        {
+            MutexLock lk(g_stats_mtx);
+            g_stats.status_text = "Signaling conectado! Negociando SDP...";
+        }
+
+        // Envia mensagem inicial de registro de sessão NVST
+        std::string q = "\"";
+        std::string hello = "{" + q + "type" + q + ":" + q + "peer_info" + q + ","
+                          + q + "sessionId" + q + ":" + q + session_id + q + "}";
+        size_t sent = 0;
+        curl_ws_send(curl, hello.c_str(), hello.size(), &sent, 0, CURLWS_TEXT);
+
+        char ws_buf[16384];
+        while (g_running && g_session_active && !g_stop_session_req) {
+            size_t rlen = 0;
+            const struct curl_ws_frame* meta = nullptr;
+            CURLcode rcode = curl_ws_recv(curl, ws_buf, sizeof(ws_buf) - 1, &rlen, &meta);
+            if (rcode == CURLE_OK && rlen > 0) {
+                ws_buf[rlen] = '\0';
+                std::string msg(ws_buf, rlen);
+                log_webrtc_debug("RECV: " + msg);
+
+                if (msg.find("\"offer\"") != std::string::npos || msg.find("v=0") != std::string::npos) {
+                    std::string answer_sdp = build_vita_sdp_answer(msg);
+                    // Escapa quebras de linha para JSON
+                    std::string escaped_sdp;
+                    for (char c : answer_sdp) {
+                        if (c == '\r') escaped_sdp += "\\r";
+                        else if (c == '\n') escaped_sdp += "\\n";
+                        else if (c == '"') escaped_sdp += "\\\"";
+                        else escaped_sdp.push_back(c);
+                    }
+                    std::string ans_json = "{" + q + "type" + q + ":" + q + "answer" + q + ","
+                                         + q + "sdp" + q + ":" + q + escaped_sdp + q + "}";
+                    curl_ws_send(curl, ans_json.c_str(), ans_json.size(), &sent, 0, CURLWS_TEXT);
+                    log_webrtc_debug("SENT ANSWER");
+
+                    MutexLock lk(g_stats_mtx);
+                    g_stats.state = CLOUD_STATE_STREAMING;
+                    g_stats.status_text = "SDP enviado! Aguardando midia...";
+                }
+            }
+            sceKernelDelayThread(10 * 1000);
+        }
+    }
+
+    curl_slist_free_all(headers);
+    curl_easy_cleanup(curl);
+}
 
 static int cloud_worker_thread(SceSize args, void* argp) {
     (void)args;
@@ -494,6 +623,21 @@ static int cloud_worker_thread(SceSize args, void* argp) {
         int eta = json_get_int(poll_res, "seatSetupEta", 0);
         std::string sig = json_get_string(poll_res, "signalingUrl");
         if (!sig.empty()) signaling_url = sig;
+        SceUID pfd = sceIoOpen("ux0:data/EpicVitaCloud/poll_session.json",
+                               SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+        if (pfd >= 0) {
+            sceIoWrite(pfd, poll_res.c_str(), poll_res.size());
+            sceIoClose(pfd);
+        }
+
+        std::string media_ip = json_get_string(poll_res, "ip");
+        if (!signaling_url.empty() || !media_ip.empty()) {
+            std::string target_ws = !signaling_url.empty()
+                ? signaling_url
+                : ("wss://" + media_ip + ":443/nvst/");
+            run_webrtc_signaling_loop(target_ws, session_id, auth);
+            break;
+        }
 
         if (st == 2) {
             MutexLock lk(g_stats_mtx);
